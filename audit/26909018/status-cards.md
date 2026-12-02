@@ -21,4 +21,9 @@ See the [assembly and mechanics review](card-changes.md) and the
 
 The held-Status planner reads the observed instance amount on this build.
 When the amount is unavailable, it leaves the turn-end forecast uncertain.
-The earlier build's fallback amounts are scoped to build `26660232`.
+Static review did not verify default turn-end amounts for `26909018`.
+The Infection intent cue also omits a fixed damage amount for this build.
+
+The opt-in `26660232` fallback retains its relic-pairing advice and its
+Status guidance with a patch caveat. The `26909018` relic and Status guides
+require an exact match.

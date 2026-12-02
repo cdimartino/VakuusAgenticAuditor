@@ -19,6 +19,15 @@ internal static class BetaCatalogRegression
         check(rapid.CombatHas("shots") && StatusCardGuide.Lookup(status) != null && RelicGuide.Get("INK_BOTTLE") != null,
             "previous beta keeps Rapid Shot, Status guidance and Ink Bottle evidence");
 
+        var legacyFallback = CatalogProfile.Find("v0.111.1", null, null, true);
+        check(legacyFallback is { Build: "26660232", Exact: false }, "legacy fallback selects the 26660232 catalog");
+        Catalog.Profile = legacyFallback!;
+        var poison = Read("DEADLY_POISON");
+        var deck = new Deck([poison], 40, 70, 1, false, []);
+        check(RelicGuide.ForRelic("SNECKO_SKULL", "Snecko Skull", deck) != null
+            && RelicGuide.ForCard(poison, ["SNECKO_SKULL"]).Any(),
+            "the 26660232 fallback keeps relic and card pairing advice");
+
         Catalog.Profile = beta!;
         check(Catalog.Profile.ReviewedAdapters && !BlitzMode.Active(Catalog.Profile.Build, "Blitz", "Singleplayer", 1),
             "the exact beta uses reviewed adapters and leaves Blitz room advice gated");
@@ -56,7 +65,7 @@ internal static class BetaCatalogRegression
 
         Catalog.Profile = approximate!;
         check(StatusCardGuide.Lookup(status) == null && RelicGuide.Get("TWINE") == null
-            && !AncientGiftCatalog.HasPool("DARV"), "fallback does not inherit exact table guides");
+            && !AncientGiftCatalog.HasPool("DARV"), "the 26909018 fallback does not inherit exact table guides");
         Catalog.Profile = previous;
         check(Read("RAPID_SHOT").CombatHas("shots") && Catalog.Effect("VITRIOL") == "sadness-one",
             "switching catalog restores previous tables");

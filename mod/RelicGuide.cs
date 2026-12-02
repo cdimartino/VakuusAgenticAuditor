@@ -23,7 +23,10 @@ internal static class RelicGuide
         }
         return result;
     });
-    internal static Rule? Get(string id) => Catalog.Profile is { Exact: true } profile ? rules(profile.Build).GetValueOrDefault(id) : null;
+    // Preserve the original relic guide for players who opted into the 26660232 fallback.
+    internal static Rule? Get(string id) =>
+        Catalog.Profile is { } profile && (profile.Exact || profile.Build == "26660232")
+            ? rules(profile.Build).GetValueOrDefault(id) : null;
     internal static string Name(string id) => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(id.Replace('_', ' ').ToLowerInvariant());
     static int Evidence(Card c, string s, bool immediate)
     {
