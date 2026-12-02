@@ -279,7 +279,11 @@ def generate(build, ids, roles, effects, records, statuses, deferred_roles):
             and card != "DEPRECATED_CARD"
         ):
             base, up = (direct_roles(card, text, flag) for flag in (False, True))
-            if build == "26909018" and card in {"TWIN_SHOT", "MY_SHINIES", "MELODIC_SHOT"}:
+            if build == "26909018" and card in {
+                "TWIN_SHOT",
+                "MY_SHINIES",
+                "MELODIC_SHOT",
+            }:
                 base.add("multiple hits")
                 up.add("multiple hits")
             if card == "OPTIMISM":

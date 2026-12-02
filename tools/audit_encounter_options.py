@@ -291,11 +291,19 @@ def assembly_inventory(assembly):
 
 
 def blitz_adapter_pending(build, kind, key, disposition):
-    return build == "26909018" and disposition == "conditional_live" and (
-        kind == "mode" and key == "Blitz"
-        or kind == "runtime_family" and key.startswith("BLITZ.")
-        or kind == "merchant_action" and key.startswith("MERCHANT.blitz.")
-        or kind == "event_control" and key == "NEOW.BLITZ"
+    return (
+        build == "26909018"
+        and disposition == "conditional_live"
+        and (
+            kind == "mode"
+            and key == "Blitz"
+            or kind == "runtime_family"
+            and key.startswith("BLITZ.")
+            or kind == "merchant_action"
+            and key.startswith("MERCHANT.blitz.")
+            or kind == "event_control"
+            and key == "NEOW.BLITZ"
+        )
     )
 
 
@@ -945,7 +953,9 @@ def check_offline(build):
     audit_path = ROOT / "audit" / build
     existing = read_snapshot(audit_path / "encounter-coverage.tsv")
     policy = read_event_policy(audit_path)
-    options = {key: row for (kind, key), row in existing.items() if kind == "event_option"}
+    options = {
+        key: row for (kind, key), row in existing.items() if kind == "event_option"
+    }
     exact("Coverage snapshot vs event policy", policy, options)
     for key, tag in policy.items():
         if options[key][:3] != (*EVENT_RULES[tag], tag):
@@ -955,7 +965,11 @@ def check_offline(build):
         for row in csv.DictReader(stream, delimiter="\t"):
             if row["beta_id"]:
                 inventory[row["category"]].add(row["beta_id"])
-    for category, kind in (("events", "event"), ("ancients", "ancient"), ("encounters", "encounter")):
+    for category, kind in (
+        ("events", "event"),
+        ("ancients", "ancient"),
+        ("encounters", "encounter"),
+    ):
         exact(
             f"Coverage snapshot vs {category} inventory",
             inventory[category],
@@ -971,7 +985,9 @@ def check_offline(build):
             gifts,
             (key for kind, key in existing if kind == "ancient_relic"),
         )
-    print(f"Build {build}: {len(existing)} encounter rows checked against committed evidence")
+    print(
+        f"Build {build}: {len(existing)} encounter rows checked against committed evidence"
+    )
 
 
 def main():
