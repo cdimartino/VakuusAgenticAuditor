@@ -16,10 +16,22 @@ internal static class EnemyKnowledge
         return moves;
     });
 
+    internal static bool SpawnsOnDeath(string id) => id == "INFESTED_POWER";
+
     internal static string Describe(string? exactBuild, string monsterId, string? currentMoveId,
-        string? followUpType, string? followUpId, IEnumerable<(string Id, int Amount)> powers, string? lastLoggedMoveId = null)
+        string? followUpType, string? followUpId, IEnumerable<(string Id, int Amount)> powers, string? lastLoggedMoveId = null, bool approximateStatusRules = false, int statusCount = 0)
     {
-        if (exactBuild != Build || string.IsNullOrWhiteSpace(currentMoveId)) return "";
+        if (string.IsNullOrWhiteSpace(currentMoveId)) return "";
+        string? infection = (monsterId, currentMoveId) is ("PHROG_PARASITE", "INFECT_MOVE") or ("WRIGGLER", "WRIGGLE_MOVE")
+            ? (statusCount > 0 ? $"adds {statusCount} Infection" : "adds Infection") + " to the discard pile, 3 damage each if held at turn end"
+            : null;
+        if (exactBuild != Build)
+        {
+            if (!approximateStatusRules) return "";
+            string? death = powers.Any(p => p.Amount > 0 && SpawnsOnDeath(p.Id)) ? PowerCue("INFESTED_POWER", 1).Text : null;
+            string[] cues = new[] { infection, death }.OfType<string>().ToArray();
+            return cues.Length == 0 ? "" : string.Join(". ", cues) + ". These rules may differ on this patch.";
+        }
         string Label(string id)
         {
             string name = id.EndsWith("_MOVE", StringComparison.Ordinal) ? id[..^5] : id;
@@ -41,13 +53,15 @@ internal static class EnemyKnowledge
         };
         var cue = powers.Where(p => p.Amount > 0).Select(p => PowerCue(p.Id, p.Amount))
             .Where(c => c.Text != null).OrderBy(c => c.Priority).FirstOrDefault().Text;
-        return $"{Move(currentMoveId)}; {next}" + (cue == null ? "" : $". {cue}");
+        string current = infection == null ? Move(currentMoveId) : $"{Label(currentMoveId)} ({infection})";
+        return $"{current}; {next}" + (cue == null ? "" : $". {cue}");
     }
 
     // One actionable visible power; prioritize effects that can invalidate the apparent kill.
     static (int Priority, string? Text) PowerCue(string id, int n) => id switch
     {
         "ILLUSION_POWER" => (0, "Illusion revives next turn"),
+        "INFESTED_POWER" => (0, "Infested summons 4 Wrigglers on death. Recheck when they appear"),
         "HARD_TO_KILL_POWER" => (1, $"Damage capped at {n} per hit"),
         "INTANGIBLE_POWER" => (2, "Damage capped at 1 this turn"),
         "SLIPPERY_POWER" => (3, "Next HP loss capped at 1"),

@@ -4,7 +4,7 @@ namespace Auditor;
 internal static class BookCoach
 {
     internal enum Effect { Sharp, Nimble, Swift }
-    internal sealed record Offer(Effect Effect, string Title, Card[] Targets);
+    internal sealed record Offer(Effect? Effect, string Title, Card[] Targets, string Description = "");
     internal static Effect? Parse(string key) => key switch
     {
         "SELF_HELP_BOOK.pages.INITIAL.options.READ_THE_BACK" => Effect.Sharp,
@@ -13,9 +13,10 @@ internal static class BookCoach
         _ => null
     };
 
-    internal static string? Compare(Offer[] offers, int hp, int maxHp, bool fiddle, bool explicitPick)
+    internal static string Compare(Offer[] offers, int hp, int maxHp, bool fiddle, bool explicitPick, bool approximate = false)
     {
         var choices = new List<(string Title, string Benefit, int Fit)>();
+        bool complete = true;
         foreach (var offer in offers)
         {
             int Fit(Card card)
@@ -33,7 +34,19 @@ internal static class BookCoach
                 };
             }
             var card = offer.Targets.OrderByDescending(Fit).FirstOrDefault();
-            if (card == null) continue;
+            if (card == null || offer.Effect == null)
+            {
+                complete = false;
+                string unavailable = offer.Effect switch
+                {
+                    Effect.Sharp => "No eligible Attack can take Sharp.",
+                    Effect.Nimble => "No eligible Skill can take Nimble.",
+                    Effect.Swift => "No eligible Power can take Swift.",
+                    _ => EventCoach.VisibleEffect(offer.Description)
+                };
+                choices.Add((offer.Title, unavailable, 0));
+                continue;
+            }
             string benefit = offer.Effect switch
             {
                 Effect.Sharp when card.CombatHas("multiple hits") => $"{card.Name} gets +2 damage per powered hit",
@@ -44,9 +57,10 @@ internal static class BookCoach
             };
             choices.Add((offer.Title, benefit, Fit(card)));
         }
-        if (choices.Count == 0) return null;
+        if (choices.Count == 0) return "No cards in your deck can take these enchantments."
+            + (approximate ? " (approximate catalog)" : "");
         var sorted = choices.OrderByDescending(x => x.Fit).ToArray();
-        bool lean = explicitPick && sorted[0].Fit > 0 && (sorted.Length == 1 || sorted[0].Fit > sorted[1].Fit);
-        return string.Join("\n", sorted.Select((x, i) => $"{(i == 0 && lean ? "Consider " : "")}{x.Title} — {x.Benefit}."));
+        bool lean = complete && explicitPick && sorted[0].Fit > 0 && (sorted.Length == 1 || sorted[0].Fit > sorted[1].Fit);
+        return string.Join("\n", sorted.Select((x, i) => $"{(i == 0 && lean ? "Consider " : "")}{x.Title} — {x.Benefit.TrimEnd('.')}.")) + (approximate ? "\n(approximate catalog)" : "");
     }
 }

@@ -181,7 +181,7 @@ internal static class EventEffects
 
         // Uncertainty still limits ranking, but don't echo the option buttons.
         bool uncertain = safe.Any(r => r.Unresolved.Length > 0);
-        if (details.Count == 0) return "I can't compare these choices.";
+        if (details.Count == 0) return null;
         if (uncertain) details.Add("I can't assess every effect.");
         // Metamorphosis has verified addition semantics; only the card's future deck fit
         // is uncertain. An opaque event clause, by contrast, may itself be dangerous.

@@ -16,7 +16,7 @@
 - **539 role-fit, partial** (both base and upgraded): rank marginal deck fit using the recorded evidence. For example, 16 verified hand-generation profiles can support Pillar of Creation; returning an existing card from discard does not qualify. Neither a role nor a finite score means every condition, side effect, numeric change or alternative is modeled.
 - **3 bespoke-reward, partial:** Undeath, Transfigure and Oblivion use explicit choice valuation. This classification grants no combat roles.
 - **18 typed-curse, partial:** the runtime must confirm the native model is a Curse. Use marginal dilution, plus a specific liability only where `CurseValuation` implements one. Merely matching an ID is insufficient.
-- **12 typed-status, partial:** native Status identity and exact release required; [the 20-model audit](status-cards.md) distinguishes actual deck liabilities from encounter choices, legacy and mock models.
+- **12 typed-status, partial:** native Status identity and the 1131 rules revision required. Closest-catalog matching labels the rule as patch-dependent; [the 20-model audit](status-cards.md) distinguishes actual deck liabilities from encounter choices, legacy and mock models.
 - **174 abstain:** 151 model+text, 22 text-only and one model-only. Cost, deck size, upgrades, duplicates and Skip do not turn an unknown effect into a score. Foreign models cannot inherit native roles or liabilities.
 
 Combat eligibility is separate. **550 IDs** pass the catalog's base play identity gate; **196** do not. Observing a status in hand is separate from proposing to play it. The following disjoint counts describe *why an ID can enter*, not a count of fully simulated cards:

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.33
+
+- Combat advice includes held Infection, Burn, Wither, Toxic and Beckon in its turn-end estimate. Detailed advice shows the extra damage, and the plan can spend spare energy to clear a playable Status.
+- Self-Help Book compares eligible cards for each live option, including with closest-catalog matching. When Vakuu recognizes an event but cannot rank it, the advice shows the visible choices and their effects.
+- Status advice using a closest catalog says when its rules may differ on your patch.
+
 ## v0.1.32
 
 - Blitz merchants compare only visible, enabled shop slots. Upgrade services use actual deck targets; future upgraded card rewards do not require a target in your deck.
