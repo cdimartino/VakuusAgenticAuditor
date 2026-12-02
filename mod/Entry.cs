@@ -425,7 +425,7 @@ public static class Entry
                         anchor = Above(Visible<NCardHolder>(currentHand).Select(h => h.Hitbox));
                 }
             }
-            if (r.CurrentRoom is EventRoom && P.Events && NEventRoom.Instance is { } ev)
+            if (r.CurrentRoom is EventRoom giftRoom && P.Events && NEventRoom.Instance is { } ev)
             {
                 var eventButtons = Visible<NEventOptionButton>(ev).ToArray();
                 // The chosen button can disable before its siblings disappear.
@@ -436,10 +436,11 @@ public static class Entry
                 {
                     var eventManual = eventRequest.ForOffer(ev, options.Select(b => (object)b.Option).ToArray(), why, ui.Visible);
                     anchor = Above(options);
-                    if (loadedStatus.StartsWith("Audited", StringComparison.Ordinal) && Catalog.Profile.Build == "26660232"
-                        && r.CurrentRoom is EventRoom giftRoom)
+                    var owner = giftRoom.CanonicalEvent.Id.Entry;
+                    if (owner == "SELF_HELP_BOOK")
+                        text = BookAdvice(p, options);
+                    else if (Catalog.Profile is { Exact: true, Build: "26660232" })
                     {
-                        var owner = giftRoom.CanonicalEvent.Id.Entry;
                         if (giftRoom.CanonicalEvent is MegaCrit.Sts2.Core.Models.Events.Wellspring well)
                             text = WellspringCoach.Compare(options.Select(b => b.Option.TextKey).ToArray(), p.PotionSlots.Count - p.Potions.Count(),
                                 p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "SOZU"), p.Deck.Cards.Where(c => c.IsRemovable).Select(Read).ToArray(),
@@ -447,27 +448,6 @@ public static class Entry
                         if (owner == "WUPPY_IN_TROUBLE")
                             text = WuppyCoach.Offer(options.Select(b => b.Option.TextKey).ToArray(), p.PotionSlots.Count - p.Potions.Count(),
                                 p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "SOZU"));
-                        if (owner == "SELF_HELP_BOOK")
-                        {
-                            var book = new List<BookCoach.Offer>();
-                            foreach (var button in options)
-                            {
-                                if (BookCoach.Parse(button.Option.TextKey) is not { } effect) continue;
-                                (CardType type, EnchantmentModel enchant) target = effect switch
-                                {
-                                    BookCoach.Effect.Sharp => (CardType.Attack, ModelDb.Enchantment<MegaCrit.Sts2.Core.Models.Enchantments.Sharp>()),
-                                    BookCoach.Effect.Nimble => (CardType.Skill, ModelDb.Enchantment<MegaCrit.Sts2.Core.Models.Enchantments.Nimble>()),
-                                    _ => (CardType.Power, ModelDb.Enchantment<MegaCrit.Sts2.Core.Models.Enchantments.Swift>())
-                                };
-                                var targets = p.Deck.Cards.Where(c => c.Type == target.type && target.enchant.CanEnchant(c)).Select(Read).ToArray();
-                                book.Add(new(effect, button.Option.Title.GetFormattedText(), targets));
-                            }
-                            if (options.All(b => b.Option.TextKey == "SELF_HELP_BOOK.pages.INITIAL.options.NO_OPTIONS"))
-                                text = "No cards in your deck can take these enchantments.";
-                            else if (book.Count == options.Length)
-                                text = BookCoach.Compare(book.ToArray(), p.Creature.CurrentHp, p.Creature.MaxHp,
-                                    p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "FIDDLE"), P.ExplicitPick);
-                        }
                         var deck = p.Deck.Cards;
                         var gifts = options.Select(b => new AncientGiftCatalog.Offer(b.Option.Relic?.Id.Entry ?? b.Option.TextKey,
                             b.Option.Title.GetFormattedText())).ToArray();
@@ -498,19 +478,20 @@ public static class Entry
                                 p.PotionSlots.Count, p.PotionSlots.Count - p.Potions.Count(), P.ExplicitPick, tomeTitle);
                         }
                     }
-                    if (r.CurrentRoom is EventRoom currentEvent && currentEvent.CanonicalEvent.Id.Entry == "POTION_COURIER")
-                        text = EventCoach.Courier(options.Select(b => (new EventPick(b.Option.Title.GetFormattedText(),
-                            b.Option.Description?.GetFormattedText() ?? ""), b.IsEnabled)).ToArray(),
-                            p.PotionSlots.Count - p.Potions.Count(), eventManual, p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "SOZU"));
                     if (text == null)
                     {
                         var picks = options.Select(b => new EventPick(b.Option.Title.GetFormattedText(),
                             b.Option.Description?.GetFormattedText() ?? "", b.Option.Relic?.Title.GetFormattedText())).ToArray();
-                        text = EventCoach.Evaluate(picks.Select(o => (o, true)).ToArray(), new(p.Creature.CurrentHp,
-                            p.Creature.MaxHp, p.Gold, DeckOf(r, p), UpgradeTargets: p.Deck.Cards.Count(c => c.IsUpgradable),
-                            RemovalTargets: p.Deck.Cards.Count(c => c.IsRemovable),
-                            TransformTargets: p.Deck.Cards.Count(c => c.Type != CardType.Quest && c.IsTransformable),
-                            EmptyPotionSlots: p.PotionSlots.Count - p.Potions.Count(), ResolveNamedCard: ResolveOfferCard), P.ExplicitPick);
+                        if (owner == "POTION_COURIER")
+                            text = EventCoach.Courier(picks.Select(o => (o, true)).ToArray(),
+                                p.PotionSlots.Count - p.Potions.Count(), false, p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "SOZU"))
+                                ?? EventCoach.Recognized(owner, picks);
+                        else
+                            text = EventCoach.Evaluate(picks.Select(o => (o, true)).ToArray(), new(p.Creature.CurrentHp,
+                                p.Creature.MaxHp, p.Gold, DeckOf(r, p), UpgradeTargets: p.Deck.Cards.Count(c => c.IsUpgradable),
+                                RemovalTargets: p.Deck.Cards.Count(c => c.IsRemovable),
+                                TransformTargets: p.Deck.Cards.Count(c => c.Type != CardType.Quest && c.IsTransformable),
+                                EmptyPotionSlots: p.PotionSlots.Count - p.Potions.Count(), ResolveNamedCard: ResolveOfferCard), P.ExplicitPick, owner: owner);
                     }
                     text ??= EventCoach.Unsupported(eventManual);
                 }
@@ -851,6 +832,28 @@ public static class Entry
             inv.CardRemovalEntry is { IsStocked: true, EnoughGold: true } rem && p.Deck.Cards.Any(c => c.IsRemovable) ? rem.Cost : null,
             !deck.Relics.Contains("SOZU") && p.PotionSlots.Count > p.Potions.Count() && inv.PotionEntries.Any(e => e.IsStocked && e.EnoughGold), p.Gold);
     }
+    static string BookAdvice(Player player, NEventOptionButton[] buttons)
+    {
+        var offers = buttons.Where(button => button.Option.TextKey != "SELF_HELP_BOOK.pages.INITIAL.options.NO_OPTIONS")
+            .Select(button =>
+            {
+                var effect = BookCoach.Parse(button.Option.TextKey);
+                (CardType Type, EnchantmentModel? Enchant) target = effect switch
+                {
+                    BookCoach.Effect.Sharp => (CardType.Attack, ModelDb.Enchantment<MegaCrit.Sts2.Core.Models.Enchantments.Sharp>()),
+                    BookCoach.Effect.Nimble => (CardType.Skill, ModelDb.Enchantment<MegaCrit.Sts2.Core.Models.Enchantments.Nimble>()),
+                    BookCoach.Effect.Swift => (CardType.Power, ModelDb.Enchantment<MegaCrit.Sts2.Core.Models.Enchantments.Swift>()),
+                    _ => (default, null)
+                };
+                var targets = target.Enchant == null ? [] : player.Deck.Cards
+                    .Where(c => c.Type == target.Type && target.Enchant.CanEnchant(c)).Select(Read).ToArray();
+                return new BookCoach.Offer(effect, button.Option.Title.GetFormattedText(), targets,
+                    button.Option.Description?.GetFormattedText() ?? "");
+            }).ToArray();
+        return BookCoach.Compare(offers, player.Creature.CurrentHp, player.Creature.MaxHp,
+            player.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "FIDDLE"), P.ExplicitPick, approximate: !Catalog.Profile.Exact);
+    }
+
     static (string?, string?) Battle(Player p, bool details)
     {
         var state = CombatManager.Instance.DebugOnlyGetState(); var pc = p.PlayerCombatState;
@@ -859,9 +862,15 @@ public static class Entry
         var enemies = state.Enemies.Where(e => e.IsAlive).ToArray();
         if (p.Relics.Any(x => x.Id.Entry == "RUNIC_DOME") || enemies.Any(e => e.Monster?.NextMove == null)) return (null, null);
         if (enemies.Length == 0) return (null, null);
-        var status = StatusCardGuide.Hand(pc.Hand.Cards.Where(c => c.Type == CardType.Status)
-            .Select(c => (Read(c), c.CanPlay())), p.Creature.Powers.OfType<MegaCrit.Sts2.Core.Models.Powers.DisintegrationPower>()
-            .FirstOrDefault()?.Amount ?? 0);
+        var held = pc.Hand.Cards.Where(c => c.Type == CardType.Status).ToDictionary(c => c, c =>
+        {
+            var card = Read(c);
+            string key = card.Id == "BECKON" ? "HpLoss" : "Damage";
+            int? amount = c.DynamicVars.TryGetValue(key, out var value) ? value.IntValue : null;
+            return new StatusCardGuide.Observation(card, c.CanPlay(), amount);
+        });
+        var status = StatusCardGuide.Hand(held.Values, p.Creature.Powers.OfType<MegaCrit.Sts2.Core.Models.Powers.DisintegrationPower>()
+            .FirstOrDefault()?.Amount ?? 0, pc.Hand.Cards.Where(c => c.Id.Entry is "COMPACT" or "FLAK_CANNON" or "ITERATION").Select(Read));
         if (status.UncertainRisk || p.Creature.Powers.Any(v => v is MegaCrit.Sts2.Core.Models.Powers.SlothPower))
         {
             plannedActions = []; legalActions = []; expectedHpLoss = null;
@@ -891,7 +900,8 @@ public static class Entry
         var foes = enemies.Select((e, i) => new Foe(names[i], e.CurrentHp + e.Block,
             intercepts ? 0 : e.Monster!.NextMove!.Intents.OfType<AttackIntent>().Sum(a => a.GetTotalDamage(state.PlayerCreatures, e)),
             new Status(Power(e, "WEAK_POWER"), Power(e, "VULNERABLE_POWER"), Power(e, "ARTIFACT_POWER")), Power(e, "STRENGTH_POWER"), e.Powers.Any(x => x.Id.Entry.Contains("ILLUSION")),
-             DamageCap: e.Powers.FirstOrDefault(x => x.Id.Entry == "HARD_TO_KILL_POWER")?.Amount, Block: e.Block)).ToArray();
+             DamageCap: e.Powers.FirstOrDefault(x => x.Id.Entry == "HARD_TO_KILL_POWER")?.Amount, Block: e.Block,
+             SpawnsOnDeath: e.Powers.Any(x => x.Amount > 0 && EnemyKnowledge.SpawnsOnDeath(x.Id.Entry)))).ToArray();
         static int Power(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature, string id) =>
             creature.Powers.FirstOrDefault(z => z.Id.Entry == id)?.Amount ?? 0;
         var hand = pc.Hand.Cards.Where(c => c.CanPlay()).ToArray();
@@ -903,7 +913,10 @@ public static class Entry
         {
             var card = Read(c);
 
-            if (card.ForeignModel || !card.CombatKnown) { hasUnassessedCard = true; continue; }
+            var clears = held.TryGetValue(c, out var observed) && StatusCardGuide.Lookup(card) is { } statusRule
+                ? StatusCardGuide.EndOfTurn(statusRule, observed.LiveAmount) ?? default : default;
+            bool clearsDamage = clears.Damage + clears.Hp > 0;
+            if (card.ForeignModel || !card.CombatKnown && !clearsDamage) { hasUnassessedCard = true; continue; }
             var effect = Catalog.Effect(card.Id);
             bool area = c.TargetType == TargetType.AllEnemies, single = c.TargetType == TargetType.AnyEnemy;
             var hits = Enumerable.Repeat(-1, enemies.Length).ToArray();
@@ -955,7 +968,7 @@ public static class Entry
                 deckCards.Any(k => k.Id == "HAUNT"), Power(p.Creature, "HAUNT_POWER"));
             bool recall = card.Id == "RECALL";
             pivot |= setup.fit > 0 || recall || mourning;
-            if (guard == 0 && hits.All(n => n <= 0) && !pivot && weak + vuln + sad + enemyHpLoss == 0 && economy.fit == 0) { hasUnassessedCard = true; continue; }
+            if (guard == 0 && hits.All(n => n <= 0) && !pivot && weak + vuln + sad + enemyHpLoss == 0 && economy.fit == 0 && !clearsDamage) { hasUnassessedCard = true; continue; }
             plays.Add(new(c.Title, c.EnergyCost.CostsX ? 0 : Math.Max(0, c.EnergyCost.GetAmountToSpend()),
                 c.HasStarCostX ? 0 : Math.Max(0, c.GetStarCostWithModifiers()), card.CombatHas("shots") ? 1 : 0, guard, hits, area, pivot,
                 c.Type == CardType.Power, c.EnergyCost.CostsX, c.HasStarCostX, weak, vuln, sad, effect == "convert-sadness",
@@ -967,14 +980,14 @@ public static class Entry
                  Instance: RuntimeRecording.Ref(c), Hits: repeats, FutureFit: setup.fit + economy.fit + profile.Fit,
                  FutureReason: recall ? "Dislodge first; recheck after choosing a card from the discard pile." : setup.reason ?? economy.reason ?? profile.Reason,
                  DrawBoundary: genericDraw || profile.DrawBoundary, EnemyHpLoss: enemyHpLoss,
-                 OstyAttack: card.CombatHas("Osty attacks"), FreeAfterOsty: card.Id == "FLATTEN"));
+                 OstyAttack: card.CombatHas("Osty attacks"), FreeAfterOsty: card.Id == "FLATTEN", ClearsStatus: clears));
         }
         var key = $"{session?.CurrentActIndex}:{session?.ActFloor}:{state.RoundNumber}";
         var played = CombatManager.Instance.History.CardPlaysFinished.Where(e => e.HappenedThisTurn(state) && e.CardPlay.Card.Owner == p)
             .Select(e => e.CardPlay.Card.Type).ToArray();
         var line = TurnCoach.Plan(plays.ToArray(), foes, pc.Energy, pc.Stars, pc.AvailableArrowCount, p.Creature.Block, p.Creature.CurrentHp,
             pc.Hand.Cards.Count(c => c is MegaCrit.Sts2.Core.Models.Cards.Sadness), played.Count(t => t == CardType.Attack), played.Count(t => t == CardType.Skill),
-            Power(p.Creature, "ALL_IS_WELL_POWER"), pc.Hand.Cards.Count);
+            Power(p.Creature, "ALL_IS_WELL_POWER"), pc.Hand.Cards.Count, status.Risk);
 
         var references = new Dictionary<string, CardModel>();
         foreach (var card in hand) references[RuntimeRecording.Ref(card)] = card;
@@ -983,13 +996,14 @@ public static class Entry
             var play = plays[step.Card];
             var card = references[play.Instance];
             string? target = step.Target < 0 ? null : enemies[step.Target].CombatId.ToString();
+            bool spawns = line.RecheckSpawn && step == line.Steps[^1];
             return new
             {
                 action = "play_card",
                 cardRef = play.Instance,
                 targetRef = target,
-                recheckAfter = play.Pivot,
-                boundary = play.Pivot ? "hand-changing-effect" : null
+                recheckAfter = play.Pivot || spawns,
+                boundary = spawns ? "enemy-spawn" : play.Pivot ? "hand-changing-effect" : null
             };
         }
         plannedActions = line.Steps.Select(Action).ToArray();
@@ -1006,7 +1020,7 @@ public static class Entry
                 @params = new { action = "play_card", card_index = pc.Hand.Cards.ToList().IndexOf(card), target }
             });
         }).ToArray();
-        expectedHpLoss = line.Incoming + line.HpCost;
+        expectedHpLoss = line.RecheckSpawn ? null : line.Incoming + line.HpCost;
         string WithRisk(string value)
         {
             var parts = value.Split('\n', 2);
@@ -1024,7 +1038,8 @@ public static class Entry
                     machine.States.TryGetValue(id, out follow);
                 cue = EnemyKnowledge.Describe(loadedStatus.StartsWith("Audited") ? Catalog.Profile.Build : null,
                     monster.Id.Entry, move.Id, follow?.GetType().Name, follow?.Id,
-                    enemy.Powers.Select(x => (x.Id.Entry, x.Amount)), monster.MoveStateMachine?.StateLog.LastOrDefault()?.Id);
+                    enemy.Powers.Select(x => (x.Id.Entry, x.Amount)), monster.MoveStateMachine?.StateLog.LastOrDefault()?.Id,
+                    approximateStatusRules: Catalog.Profile is { Rules: "1131", Exact: false });
                 if (monster.GetType() == typeof(MegaCrit.Sts2.Core.Models.Monsters.GremlinMerc) && session is { } rr
                     && BlitzModeRuntime.Active(rr, loadedStatus) && BlitzMode.Encounter(monster.Id.Entry, move.Id) is { } merc)
                     cue = (cue + " " + merc).Trim();
@@ -1052,7 +1067,7 @@ public static class Entry
         }
         string? text = line.Steps.Count == 0 ? (hand.Length > 0 ? (hasUnassessedCard ? UncomparedCards : "No clear line from damage and block alone.") : null)
             : $"{string.Join(" → ", line.Steps.Select(Describe))}.\n" +
-            (line.EnemiesLeft == 0 ? "Projected lethal from current previews." : line.Joy > 0 ? "Turn Sadness into Joy. Play Joy and reassess the draw." : line.SetupReason != null ? line.SetupReason : plays[line.Steps[^1].Card].Pivot ? "Reassess after that effect resolves." :
+            (line.RecheckSpawn ? "" : line.EnemiesLeft == 0 ? "Projected lethal from current previews." : line.Joy > 0 ? "Turn Sadness into Joy. Play Joy and reassess the draw." : line.SetupReason != null ? line.SetupReason : plays[line.Steps[^1].Card].Pivot ? "Reassess after that effect resolves." :
             "");
         if (P.CombatPotions && (!hasUnassessedCard || line.Steps.Count > 0) && !CombatManager.Instance.PlayerActionsDisabled)
         {
@@ -1082,7 +1097,7 @@ public static class Entry
                 return (text == null ? null : WithRisk(text), key);
             }
         }
-        if (line.Joy > 0 && line.EnemiesLeft > 0 && line.Incoming < p.Creature.CurrentHp)
+        if (!line.RecheckSpawn && line.Joy > 0 && line.EnemiesLeft > 0 && line.Incoming + line.HpCost < p.Creature.CurrentHp)
         {
             // Stop the advice at the first new draw rather than prescribing a
             // follow-up before we know which card Joy actually draws.

@@ -10,7 +10,7 @@ internal static class PotionCoach
     // hand already wins; reconsider finishers after a draw changes the hand.
     internal static string? Use(CombatBottle[] belt, Foe[] foes, Play[] hand, TurnLine line, int hp, bool majorFight, BeltContext? ctx = null)
     {
-        if (line.EnemiesLeft == 0 || belt.Length == 0) return null;
+        if (line.EnemiesLeft == 0 || line.RecheckSpawn || belt.Length == 0) return null;
         var remaining = foes.Select(f => f.Life).ToArray();
         int attacks = 0;
         foreach (var step in line.Steps)
@@ -23,9 +23,10 @@ internal static class PotionCoach
         var pivot = line.Steps.Count > 0 && hand[line.Steps[^1].Card].Pivot;
         remaining = line.Remaining ?? remaining;
         var choices = new List<(int priority, string hint)>();
+        int gap = line.Incoming;
+        int loss = gap + line.HpCost;
         foreach (var b in belt)
         {
-            int gap = line.Incoming;
             if (b.Id is "BLOCK_POTION" or "SHIP_IN_A_BOTTLE" && b.Amount > 0 && gap > 0 && (gap >= hp || gap >= Math.Max(4, b.Amount * 2 / 3)))
                 choices.Add((gap >= hp ? 90 : 60, $"Use {b.Name} before ending the turn: it covers {Math.Min(b.Amount, gap)} of {gap} unblocked damage."));
             if (b.Id == "GHOST_IN_A_JAR" && (gap >= hp || gap >= 20))
@@ -41,11 +42,14 @@ internal static class PotionCoach
                 bool all = b.Id == "EXPLOSIVE_AMPOULE";
                 var hit = all ? kills : [kills[0]];
                 int saved = Math.Min(gap, hit.Sum(j => foes[j].Intent));
-                bool ends = hit.Length == line.EnemiesLeft;
+                bool spawns = hit.Any(j => foes[j].SpawnsOnDeath);
+                bool ends = hit.Length == line.EnemiesLeft && !spawns;
                 if (!ends && saved < 5 && hit.Length < 2) continue;
                 var targetLabel = !all && foes.Length > 1 ? $" on {foes[hit[0]].Name}" : "";
                 var timing = line.Steps.Count == 0 ? "now" : "after your cards";
-                choices.Add((ends ? 110 : saved >= hp ? 100 : 65, $"Use {b.Name}{targetLabel} {timing} to {(ends ? "finish the fight" : hit.Length > 1 ? "finish multiple enemies" : "remove an attacker")}."));
+                string benefit = spawns ? "defeat the target and recheck after the Wrigglers appear"
+                    : ends ? "finish the fight" : hit.Length > 1 ? "finish multiple enemies" : "remove an attacker";
+                choices.Add((ends ? 110 : loss >= hp && loss - saved < hp ? 100 : 65, $"Use {b.Name}{targetLabel} {timing} to {benefit}."));
             }
             if (ctx is not { } x || !Catalog.Potions.TryGetValue(b.Id, out var profile)) continue;
             // A normal encounter can be a long, dangerous fight too. Reevaluate
@@ -59,12 +63,12 @@ internal static class PotionCoach
             bool useful = profile[0] switch
             {
                 "emergency" => gap >= hp || gap >= 22,
-                "heal" => x.MissingHp >= 15 && gap >= hp / 2,
+                "heal" => x.MissingHp >= 15 && loss >= hp / 2,
                 "regen" => early && x.MissingHp >= 10,
                 "permanent" => true,
                 "refill" => x.EmptySlots >= 1,
                 "triple block" => line.Steps.Any(s => hand[s.Card].Guard >= 5) && gap >= 8,
-                "splash" => b.Amount > 0 && hp > b.Amount && foes.All(f => f.Life <= TurnCoach.TargetDamage(f, b.Amount)),
+                "splash" => b.Amount > 0 && hp > b.Amount && foes.All(f => !f.SpawnsOnDeath && f.Life <= TurnCoach.TargetDamage(f, b.Amount)),
                 "defense" => gap >= 6 && line.Steps.Any(s => hand[s.Card].Guard > 0),
                 "buff" => early && attacks > 0,
                 "early defense" => early && gap > 0,

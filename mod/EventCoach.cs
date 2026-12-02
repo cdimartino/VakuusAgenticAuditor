@@ -38,6 +38,22 @@ internal static class EventCoach
             + (ranked.Length < remaining ? " Waiting for the remaining legal targets." : "");
     }
 
+    static readonly Lazy<HashSet<string>> KnownEvents = new(() =>
+    {
+        using var reader = new StreamReader(CatalogProfile.Open("26660232/encounter-coverage.tsv"));
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split('\t')).Where(row => row[0] is "event" or "ancient")
+            .Select(row => row[1]).ToHashSet(StringComparer.Ordinal);
+    });
+
+    internal static string VisibleEffect(string description) =>
+        Plain(description) is { Length: > 0 } effect ? effect : "Check the option for its effect.";
+
+    internal static string? Recognized(string owner, EventPick[] options) =>
+        options.Length == 0 || !KnownEvents.Value.Contains(owner) ? null
+        : string.Join("\n", options.Select(o => $"{Plain(o.Title)}: {VisibleEffect(o.Description)}"))
+            + "\nThese choices are unranked.";
+
     internal static string? Unsupported(bool manual) => manual
         ? "I can't compare these choices." : null;
 
@@ -79,6 +95,8 @@ internal static class EventCoach
             new(hp, maxHp, gold, deck), explicitPick);
 
     internal static string? Evaluate((EventPick Option, bool Enabled)[] options,
-        EventEvaluation context, bool explicitPick, bool muted = false)
-        => muted ? null : EventEffects.Compare(options, context, explicitPick);
+        EventEvaluation context, bool explicitPick, bool muted = false, string? owner = null)
+        => muted ? null : EventEffects.Compare(options, context, explicitPick)
+            ?? (owner == null ? null : Recognized(owner, options.Where(o => o.Enabled).Select(o => o.Option).ToArray()))
+            ?? Unsupported(true);
 }

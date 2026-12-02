@@ -30,6 +30,13 @@ internal static class EventEffectsRegression
         ];
         check(EventCoach.Evaluate(gifts, full, true) == "I can't compare these choices.",
             "unmodeled Ancient gifts show one short note without repeating the options");
+        var unranked = EventCoach.Evaluate([
+            (new("Random upgrade", "Upgrade a [gold]random[/gold] card."), true),
+            (new("Lock", "Pay 100 Gold."), false)
+        ], full, true, owner: "AMALGAMATOR");
+        check(unranked == "Random upgrade: Upgrade a random card.\nThese choices are unranked."
+            && EventCoach.Recognized("MODDED_EVENT", [accept]) == null,
+            "recognized fallback shows enabled choices and live effects without a guess");
         check(EventCoach.Evaluate(spirit, full, true, muted: true) == null, "event mute gate preserved");
         check(EventCoach.Evaluate([(reject, true)], full, false)!.StartsWith("Rejection:"), "non-pick mode describes without command");
         EventPick leave = new("Leave", "Leave.");

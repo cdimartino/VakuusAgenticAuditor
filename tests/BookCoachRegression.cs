@@ -17,7 +17,14 @@ internal static class BookCoachRegression
         check(BookCoach.Compare([attack with { Targets = [unindexed] }], 10, 77, false, true) is { } sharp
             && sharp.Contains("no verified powered hit") && !sharp.StartsWith("Consider"), "Sharp on an unverified attack does not promise damage");
         check(BookCoach.Compare([skill, power], 60, 77, true, true)!.Contains("Fiddle blocks Swift") && !BookCoach.Compare([power], 60, 77, true, true)!.StartsWith("Consider"), "no promised Swift draw through Fiddle");
-        check(BookCoach.Compare([attack with { Targets = [] }, power], 47, 77, false, false) == "Read the Entire Book — Footwork: draw 2 on its first play each combat.", "empty legal pool excluded; non-pick preference preserved");
+        var partial = BookCoach.Compare([attack with { Targets = [] }, power,
+            new(null, "New page", [], "Read another chapter.")], 47, 77, false, true, approximate: true);
+        check(partial.Contains("Read the Back — No eligible Attack can take Sharp.")
+            && partial.Contains("Footwork: draw 2 on its first play")
+            && partial.Contains("New page — Read another chapter.") && partial.Contains("approximate catalog")
+            && !partial.Contains("Consider "), "Book handles approximate catalogs and partial offers without a pick");
+        check(BookCoach.Compare([], 47, 77, false, false).StartsWith("No cards in your deck"),
+            "Book exit describes the empty eligible pool");
         check(BookCoach.Parse("SELF_HELP_BOOK.pages.INITIAL.options.READ_PASSAGE_LOCKED") == null && BookCoach.Parse("OTHER.pages.INITIAL.options.READ_PASSAGE") == null, "never compare locked or unrelated options");
     }
 }

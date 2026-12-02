@@ -159,7 +159,7 @@ PHANTASMAL_GARDENER	BITE_MOVE	attack
 PHANTASMAL_GARDENER	ENLARGE_MOVE	buff
 PHANTASMAL_GARDENER	FLAIL_MOVE	multi-hit attack
 PHANTASMAL_GARDENER	LASH_MOVE	attack
-PHROG_PARASITE	INFECT_MOVE	status
+PHROG_PARASITE	INFECT_MOVE	adds 3 Infection to the discard pile, 3 damage each if held at turn end
 PHROG_PARASITE	LASH_MOVE	multi-hit attack
 PUNCH_CONSTRUCT	FAST_PUNCH_MOVE	multi-hit attack + debuff
 PUNCH_CONSTRUCT	READY_MOVE	block
@@ -292,5 +292,5 @@ WATERFALL_GIANT	SIPHON_MOVE	heal + buff
 WATERFALL_GIANT	STOMP_MOVE	attack + debuff + buff
 WRIGGLER	NASTY_BITE_MOVE	attack
 WRIGGLER	SPAWNED_MOVE	stunned
-WRIGGLER	WRIGGLE_MOVE	buff + status
+WRIGGLER	WRIGGLE_MOVE	buff + adds 1 Infection to the discard pile, 3 damage if held at turn end
 ZAPBOT	ZAP	attack

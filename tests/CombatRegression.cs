@@ -88,6 +88,28 @@ internal static class CombatRegression
         var danger = TurnCoach.Plan([guard], [new("Obscura", 200, 28), new("Parafright", 200, 22)], 1, 0, 0, 0, 30);
         var text = CombatGuidance.Risk(danger, foe, 30, true);
         check(danger.Incoming == 36 && danger.ExpectedBlock == 14 && text.Contains("lethal") && !text.Contains("unavoidable"), "50 minus 14 against 30 warns about shown line only");
+        var infected = TurnCoach.Plan([strike], [new("Phrog Parasite", 30, 0)], 1, 0, 0, 0, 10,
+            heldStatus: new(Damage: 3));
+        check(infected.Steps.Count == 1 && infected.Incoming == 3
+            && CombatGuidance.Risk(infected, [], 3, true).Contains("estimated lethal (3 HP"),
+            "Infection permits a sequence and contributes to the lethal estimate");
+        var toxic = new Play("Toxic", 1, 0, 0, 0, [-1], ClearsStatus: new(Damage: 5));
+        var cleared = TurnCoach.Plan([strike, toxic], [new("Phrog Parasite", 30, 0)], 2, 0, 0, 0, 8,
+            heldStatus: new(Damage: 8));
+        check(cleared.Steps.Count == 2 && cleared.Incoming == 3 && cleared.HeldStatus.Damage == 3,
+            "spare energy clears Toxic without subtracting a different held status");
+        var beckon = TurnCoach.Plan([], [new("Target", 30, 5)], 0, 0, 0, 100, 6, heldStatus: new(Hp: 6));
+        check(beckon.Incoming == 0 && beckon.HpCost == 6
+            && CombatGuidance.Risk(beckon, [], 6, true).Contains("6 HP through Block"),
+            "Block absorbs attacks but does not prevent lethal Beckon HP loss");
+        var win = TurnCoach.Plan([strike], [new("Target", 5, 5)], 1, 0, 0, 0, 4, heldStatus: new(5, 6));
+        check(win.EnemiesLeft == 0 && win.Incoming == 0 && win.HpCost == 0,
+            "winning before turn end clears held status risk");
+        Foe prism = new("Infested Prism", 5, 0, SpawnsOnDeath: true);
+        var spawn = TurnCoach.Plan([strike, guard], [prism], 1, 0, 0, 0, 12, heldStatus: new(Damage: 3));
+        check(spawn.RecheckSpawn && spawn.Steps.Count == 1 && spawn.Incoming == 3
+            && CombatGuidance.Risk(spawn, [prism], 12, true).Contains("Wrigglers"),
+            "an Infested kill stops the line for fresh intents and keeps held risk");
         foreach (string effect in new[] { "uncertain-draw", "hand-upgrade", "exhaust-choice" })
         {
             Play pivot = new(effect, 0, 0, 0, 5, [-1], Pivot: CombatGuidance.Boundary(effect));
@@ -102,6 +124,9 @@ internal static class CombatRegression
         check(CombatGuidance.Revision("1", ["anger1", "anger2"], ["a"], 1, 0, 0, 0, 30, false)
             != CombatGuidance.Revision("1", ["anger2"], ["a"], 1, 0, 0, 0, 30, false), "same-named card instances invalidate independently");
         var context = new BeltContext(1, 1, 3, 10, 2, 0, 20, 0, 0, 2, 0, 0, false, false, false, false, false);
+        CombatBottle blood = new("BLOOD_POTION", "Blood Potion", 0, [true]);
+        check(PotionCoach.Use([blood], [new("Target", 30, 5)], [], beckon, 6, false, context with { MissingHp = 40 })
+            ?.Contains("Blood Potion") == true, "direct status HP loss informs healing potion advice");
         CombatBottle regen = new("REGEN_POTION", "Regen Potion", 0, [true]);
         var regenHint = PotionCoach.Use([regen], [new("Normal", 100, 12)], [], new([], 12, 1, 0), 30, false, context);
         check(regenHint?.Contains("not immediate block") == true, "dangerous normal fight suggests early delayed Regen");
