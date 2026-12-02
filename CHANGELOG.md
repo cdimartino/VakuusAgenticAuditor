@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.33
+
+- Vakuu recognizes the exact public-beta v0.114.0 release (Steam build `26909018`). The main menu shows the selected catalog.
+- Coaching accounts for Twin Shot, Optimism, changed Sadness effects, and the new order of Block and Hard to Kill. The audited v0.113.1 catalog remains available.
+
 ## v0.1.32
 
 - Blitz merchants compare only visible, enabled shop slots. Upgrade services use actual deck targets; future upgraded card rewards do not require a target in your deck.

@@ -14,6 +14,8 @@ The next run should spend fewer model turns on routine inputs, not skip the visu
 
 ## Preflight before starting
 
+For the v0.114.0 catalog check, confirm Steam branch `public-beta`, build `26909018` in the manifest, and use that exact `gameBuild` in the preflight evidence. A v0.113.1 bridge binary needs separate compatibility verification on v0.114.0.
+
 1. Stage the candidate, complete the normal build/package checks, and separately smoke-test its UI and bridge. Do not label it live-tested or publish it based on offline checks alone.
 2. Quit the game safely before any installation/update. Verify the downloaded Workshop manifest and DLL against the intended package, not the upload workspace alone. Avoid a duplicate manual Auditor install.
 3. Use an explicitly approved disposable profile. Do not abandon or resume anyone else's run. Record that the chosen profile had no active run before character selection.

@@ -3,15 +3,15 @@ namespace Auditor;
 internal static class StatusCardGuide
 {
     internal sealed record Rule(string Trigger, int? Reward, string Cue);
-    static readonly Lazy<Dictionary<string, Rule>> rules = new(() =>
+    static readonly Func<string, Dictionary<string, Rule>> rules = CatalogProfile.ByBuild(build =>
     {
-        using var reader = new StreamReader(CatalogProfile.Open("26660232/status-cards.tsv"));
+        using var reader = new StreamReader(CatalogProfile.Open($"{build}/status-cards.tsv"));
         return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1)
             .Select(line => line.TrimEnd('\r').Split('\t')).ToDictionary(a => a[0],
                 a => new Rule(a[2], a[3] == "-" ? null : int.Parse(a[3]), a[4]));
     });
-    internal static Rule? Lookup(Card c) => c.IsStatus && !c.ForeignModel && Catalog.Profile is { Build: "26660232", Exact: true }
-        ? rules.Value.GetValueOrDefault(c.Id) : null;
+    internal static Rule? Lookup(Card c) => c.IsStatus && !c.ForeignModel && Catalog.Profile is { Exact: true } profile
+        ? rules(profile.Build).GetValueOrDefault(c.Id) : null;
 
     internal static string? Choices(Card[] offered)
     {
@@ -51,16 +51,18 @@ internal static class StatusCardGuide
     internal static string? GeneratorCue(Card c, Deck deck) => GeneratorCue(c, deck.Cards);
     internal static string? GeneratorCue(Card c, Card[] cards)
     {
-        if (c.ForeignModel || Catalog.Profile is not { Build: "26660232", Exact: true }) return null;
+        if (c.ForeignModel || Catalog.Profile is not { Exact: true }) return null;
         string? effect = c.Id switch
         {
             "JEST" => "Jest adds one retained Sadness after blocking.",
             "MOURNING_BLOW" => "Mourning Blow becomes Sadness and normally returns to hand.",
-            "SORROWFUL_STRIKE" => "Sorrowful Strike adds two retained Sadness after attacking.",
+            "SORROWFUL_STRIKE" => Catalog.Profile.Rules == "1140"
+                ? "Sorrowful Strike adds one retained Sadness after attacking."
+                : "Sorrowful Strike adds two retained Sadness after attacking.",
             _ => null
         };
         if (effect == null) return null;
-        var payoff = cards.FirstOrDefault(x => !x.ForeignModel && x.Id is ("PUNCH_OF_JOY" or "ECSTASY" or "GROWTH" or "COMPACT" or "FLAK_CANNON"));
+        var payoff = cards.FirstOrDefault(x => !x.ForeignModel && x.Id is ("PUNCH_OF_JOY" or "ECSTASY" or "GROWTH" or "COMPACT" or "FLAK_CANNON" or "OPTIMISM"));
         if (payoff != null) return effect + (payoff.Id is "PUNCH_OF_JOY" or "ECSTASY"
             ? $" {payoff.Name} can turn it into Joy." : $" {payoff.Name} can clear it.");
         if (cards.FirstOrDefault(x => !x.ForeignModel && x.Id == "ALL_IS_WELL") is { } block)

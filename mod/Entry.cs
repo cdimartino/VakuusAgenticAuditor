@@ -254,7 +254,7 @@ public static class Entry
             Skill = c.Type == CardType.Skill,
             Power = c.Type == CardType.Power,
             VariableCost = c.EnergyCost.CostsX || c.HasStarCostX || c.BaseStarCost > 0,
-            NativeShoot = loadedStatus.StartsWith("Audited", StringComparison.Ordinal) && Catalog.Profile.Build == "26660232"
+            NativeShoot = Catalog.Profile.ReviewedAdapters
                 && !card.ForeignModel ? c.Tags.Contains(CardTag.Shoot) : null
         };
     }
@@ -436,7 +436,7 @@ public static class Entry
                 {
                     var eventManual = eventRequest.ForOffer(ev, options.Select(b => (object)b.Option).ToArray(), why, ui.Visible);
                     anchor = Above(options);
-                    if (loadedStatus.StartsWith("Audited", StringComparison.Ordinal) && Catalog.Profile.Build == "26660232"
+                    if (Catalog.Profile.ReviewedAdapters
                         && r.CurrentRoom is EventRoom giftRoom)
                     {
                         var owner = giftRoom.CanonicalEvent.Id.Entry;
@@ -472,7 +472,8 @@ public static class Entry
                         var gifts = options.Select(b => new AncientGiftCatalog.Offer(b.Option.Relic?.Id.Entry ?? b.Option.TextKey,
                             b.Option.Title.GetFormattedText())).ToArray();
                         var ids = gifts.Select(g => g.Id).ToArray();
-                        if (owner == "NEOW" && options.Length == 1 && options[0].Option.Relic == null)
+                        if (owner == "NEOW" && options.Length == 1 && options[0].Option.Relic == null
+                            && (ids[0] != "BLITZ" || CatalogProfile.HasReviewedBlitz(Catalog.Profile.Build)))
                             text = AncientGiftCatalog.Opening(owner, ids[0]);
                         if (owner == "NONUPEIPE") text = NonupeipeBlessing.Compare(ids, P.ExplicitPick, p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "FIDDLE"));
                         if (owner == "TEZCATARA" && ids.All(id => id is "YUMMY_COOKIE" or "BIIIG_HUG" or "PUMPKIN_CANDLE"))
@@ -891,13 +892,14 @@ public static class Entry
         var foes = enemies.Select((e, i) => new Foe(names[i], e.CurrentHp + e.Block,
             intercepts ? 0 : e.Monster!.NextMove!.Intents.OfType<AttackIntent>().Sum(a => a.GetTotalDamage(state.PlayerCreatures, e)),
             new Status(Power(e, "WEAK_POWER"), Power(e, "VULNERABLE_POWER"), Power(e, "ARTIFACT_POWER")), Power(e, "STRENGTH_POWER"), e.Powers.Any(x => x.Id.Entry.Contains("ILLUSION")),
-             DamageCap: e.Powers.FirstOrDefault(x => x.Id.Entry == "HARD_TO_KILL_POWER")?.Amount, Block: e.Block)).ToArray();
+             DamageCap: e.Powers.FirstOrDefault(x => x.Id.Entry == "HARD_TO_KILL_POWER")?.Amount, Block: e.Block, CapAfterBlock: Catalog.Profile.Rules == "1140")).ToArray();
         static int Power(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature, string id) =>
             creature.Powers.FirstOrDefault(z => z.Id.Entry == id)?.Amount ?? 0;
         var hand = pc.Hand.Cards.Where(c => c.CanPlay()).ToArray();
         var plays = new List<Play>();
         var deckCards = p.Deck.Cards.Select(Read).ToArray();
         bool canDraw = pc.DrawPile.Cards.Count + pc.DiscardPile.Cards.Count > 0 && !p.Creature.Powers.Any(power => power.Id.Entry == "NO_DRAW_POWER") && !p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "FIDDLE");
+        int heldSadness = pc.Hand.Cards.Count(c => c is MegaCrit.Sts2.Core.Models.Cards.Sadness);
         bool hasUnassessedCard = false;
         foreach (var c in hand)
         {
@@ -918,14 +920,16 @@ public static class Entry
                 if (card.CombatHas("guard")) guard = Math.Max(Value("Block"), Value("CalculatedBlock"));
                 if (single || area)
                 {
-                    repeats = card.CombatHas("multiple hits") && vars.TryGetValue("HitCount", out var count) ? Math.Max(1, (int)count.BaseValue) : 1;
+                    repeats = card.CombatHas("multiple hits") && vars.TryGetValue("HitCount", out var count) ? Math.Max(1, (int)count.BaseValue)
+                        : Catalog.Profile.Rules == "1140" && card.Id is ("MY_SHINIES" or "MELODIC_SHOT")
+                            ? Math.Max(1, Value("CalculatedHits")) : 1;
                     hits[j] = card.Attack ? Math.Max(Value("Damage"), Math.Max(Value("CalculatedDamage"), Value("OstyDamage"))) : 0;
                 }
             }
             if (single && hits.All(n => n < 0)) continue;
             var profile = CardPlayEffects.Resolve(effect, name => vars.TryGetValue(name, out var v) ? Math.Max(0, (int)v.PreviewValue) : 0,
                 canDraw ? pc.DrawPile.Cards.Count + pc.DiscardPile.Cards.Count : 0, pc.DiscardPile.Cards.Count,
-                Math.Max(0, 11 - pc.Hand.Cards.Count), pc.OrbQueue?.Orbs.Count ?? 0, debuffUnblocked: foes.All(f => f.Status.Artifact == 0));
+                Math.Max(0, 11 - pc.Hand.Cards.Count), pc.OrbQueue?.Orbs.Count ?? 0, debuffUnblocked: foes.All(f => f.Status.Artifact == 0), sadness: heldSadness);
             guard = Math.Max(guard, profile.Guard);
             bool genericDraw = canDraw && card.CombatHas("draw") && !CardPlayEffects.OwnsDraw(effect);
             bool pivot = profile.Boundary || genericDraw || card.CombatHas("energy")
@@ -935,7 +939,8 @@ public static class Entry
             int Base(string name) => vars.TryGetValue(name, out var v) ? Math.Max(0, (int)v.BaseValue) : 0;
             int weak = card.CombatHas("weak") ? Math.Max(Base("WeakPower"), Base("Power")) : 0;
             int vuln = card.CombatHas("vulnerable") ? Math.Max(Base("VulnerablePower"), Base("Power")) : 0;
-            bool mourning = Catalog.Profile.Exact && Catalog.Profile.Build == "26660232" && c is MegaCrit.Sts2.Core.Models.Cards.MourningBlow;
+            bool mourning = Catalog.Profile.ReviewedAdapters && c is MegaCrit.Sts2.Core.Models.Cards.MourningBlow;
+            int converts = effect == "convert-sadness" ? (Catalog.Profile.Rules == "1140" ? Base("Cards") : 1) : 0;
             int sad = effect switch { "sadness-one" => 1, "sadness-cards" => Base("Cards"), _ => mourning ? 1 : 0 };
             int amount = card.Id switch
             {
@@ -958,14 +963,16 @@ public static class Entry
             if (guard == 0 && hits.All(n => n <= 0) && !pivot && weak + vuln + sad + enemyHpLoss == 0 && economy.fit == 0) { hasUnassessedCard = true; continue; }
             plays.Add(new(c.Title, c.EnergyCost.CostsX ? 0 : Math.Max(0, c.EnergyCost.GetAmountToSpend()),
                 c.HasStarCostX ? 0 : Math.Max(0, c.GetStarCostWithModifiers()), card.CombatHas("shots") ? 1 : 0, guard, hits, area, pivot,
-                c.Type == CardType.Power, c.EnergyCost.CostsX, c.HasStarCostX, weak, vuln, sad, effect == "convert-sadness",
+                c.Type == CardType.Power, c.EnergyCost.CostsX, c.HasStarCostX, weak, vuln, sad, converts,
                 c.Type == CardType.Skill, effect switch { "repeat-attacks" => "attacks", "repeat-skills" => "skills", _ => "" }, card.Attack,
                 card.CombatHas("hp loss") ? Base("HpLoss") : 0, BlockDamage: effect == "block-damage",
                 BlockMultipliers: effect == "block-damage" ? enemies.Select(enemy =>
                     (Power(p.Creature, "WEAK_POWER") > 0 ? .75 : 1.0) *
                     (Power(enemy, "VULNERABLE_POWER") > 0 ? 1.5 : 1.0)).ToArray() : null,
                  Instance: RuntimeRecording.Ref(c), Hits: repeats, FutureFit: setup.fit + economy.fit + profile.Fit,
-                 FutureReason: recall ? "Dislodge first; recheck after choosing a card from the discard pile." : setup.reason ?? economy.reason ?? profile.Reason,
+                 FutureReason: !recall ? setup.reason ?? economy.reason ?? profile.Reason
+                     : Catalog.Profile.Rules == "1140" ? "Dislodge your Arrows, then recheck the target and available Arrows."
+                     : "Dislodge first; recheck after choosing a card from the discard pile.",
                  DrawBoundary: genericDraw || profile.DrawBoundary, EnemyHpLoss: enemyHpLoss,
                  OstyAttack: card.CombatHas("Osty attacks"), FreeAfterOsty: card.Id == "FLATTEN"));
         }
@@ -973,7 +980,7 @@ public static class Entry
         var played = CombatManager.Instance.History.CardPlaysFinished.Where(e => e.HappenedThisTurn(state) && e.CardPlay.Card.Owner == p)
             .Select(e => e.CardPlay.Card.Type).ToArray();
         var line = TurnCoach.Plan(plays.ToArray(), foes, pc.Energy, pc.Stars, pc.AvailableArrowCount, p.Creature.Block, p.Creature.CurrentHp,
-            pc.Hand.Cards.Count(c => c is MegaCrit.Sts2.Core.Models.Cards.Sadness), played.Count(t => t == CardType.Attack), played.Count(t => t == CardType.Skill),
+            heldSadness, played.Count(t => t == CardType.Attack), played.Count(t => t == CardType.Skill),
             Power(p.Creature, "ALL_IS_WELL_POWER"), pc.Hand.Cards.Count);
 
         var references = new Dictionary<string, CardModel>();
@@ -1071,7 +1078,7 @@ public static class Entry
                 cards.Count(c => !c.EnergyCost.CostsX && c.EnergyCost.GetWithModifiers(CostModifiers.All) > pc.Energy),
                 cards.Count(c => c.GetStarCostWithModifiers() > pc.Stars), cards.Count(c => c.Id.Entry.Contains("STRIKE")),
                 pc.OrbQueue?.Capacity > 0, hand.Any(k => Read(k).Has("Osty attacks")),
-                cards.Any(c => c.Id.Entry == "SOVEREIGN_BLADE"), plays.Any(c => c.Arrows > 0), plays.Any(c => c.Converts));
+                cards.Any(c => c.Id.Entry == "SOVEREIGN_BLADE"), plays.Any(c => c.Arrows > 0), plays.Any(c => c.Converts > 0));
             var hint = PotionCoach.Use(belt, foes, plays.ToArray(), line, p.Creature.CurrentHp,
                 session?.CurrentRoom?.RoomType.ToString() is "Boss" or "Elite", fact);
             if (hint != null)
@@ -1086,11 +1093,11 @@ public static class Entry
         {
             // Stop the advice at the first new draw rather than prescribing a
             // follow-up before we know which card Joy actually draws.
-            int sadness = pc.Hand.Cards.Count(c => c is MegaCrit.Sts2.Core.Models.Cards.Sadness);
+            int sadness = heldSadness;
             for (int i = 0; i < line.Steps.Count; i++)
             {
                 var play = plays[line.Steps[i].Card];
-                if (play.Converts && sadness > 0)
+                if (play.Converts > 0 && sadness > 0)
                     return (WithRisk($"{string.Join(" → ", line.Steps.Take(i + 1).Select(Describe))} → Joy.\nDraw before committing to your next card."), key);
                 sadness += play.Sadness;
             }

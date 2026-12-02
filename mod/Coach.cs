@@ -20,35 +20,37 @@ internal record Card(string Id, string Name, int Cost, bool Up, bool Attack, boo
 internal static class Catalog
 {
     internal static CatalogProfile Profile { get; set; } = null!;
-    static class Tables
+    sealed class Tables(string build)
     {
         // Evidence columns: native source, indexed roles, effective base/upgrade roles,
         // payoff roles, combat hook and reward policies. Use effective roles only.
         internal sealed record Rules(string[] Base, string[] Up, string[] Needs, string[] Deferred, bool Hook, bool Curse);
         static string[] Tags(string s) => s.Split(',', StringSplitOptions.RemoveEmptyEntries);
-        internal static readonly Dictionary<string, Rules> Roles = Table("card-coverage.tsv").Skip(1)
+        internal readonly Dictionary<string, Rules> Roles = Table(build, "card-coverage.tsv").Skip(1)
             .Where(a => a[1] == "model+text").ToDictionary(a => a[0], a =>
                 new Rules(Tags(a[4]), Tags(a[5]), Tags(a[6]), Tags(a[11]), a[7] != "" || a[12] == "yes", a[8] == "typed-curse"));
-        internal static readonly Dictionary<string, string[]> Relics = Table("relics.tsv").ToDictionary(a => a[0], a => a[1..]);
-        internal static readonly Dictionary<string, string> Bosses = Table("bosses.tsv").ToDictionary(a => a[0], a => a[1]);
-        internal static readonly Dictionary<string, string[]> Potions = Table("potions.tsv").ToDictionary(a => a[0], a => a[1..]);
-        internal static readonly Dictionary<string, string> RelicFit = Table("relic-fit.tsv").ToDictionary(a => a[0], a => a[1]);
-        internal static readonly Dictionary<string, string> Effects = Table("effects.tsv").ToDictionary(a => a[0], a => a[1]);
+        internal readonly Dictionary<string, string[]> Relics = Table(build, "relics.tsv").ToDictionary(a => a[0], a => a[1..]);
+        internal readonly Dictionary<string, string> Bosses = Table(build, "bosses.tsv").ToDictionary(a => a[0], a => a[1]);
+        internal readonly Dictionary<string, string[]> Potions = Table(build, "potions.tsv").ToDictionary(a => a[0], a => a[1..]);
+        internal readonly Dictionary<string, string> RelicFit = Table(build, "relic-fit.tsv").ToDictionary(a => a[0], a => a[1]);
+        internal readonly Dictionary<string, string> Effects = Table(build, "effects.tsv").ToDictionary(a => a[0], a => a[1]);
     }
-    internal static Dictionary<string, string[]> Relics => Tables.Relics;
-    internal static Dictionary<string, string> Bosses => Tables.Bosses;
-    internal static Dictionary<string, string[]> Potions => Tables.Potions;
-    internal static Dictionary<string, string> RelicFit => Tables.RelicFit;
-    internal static string? Effect(string id) => Tables.Effects.GetValueOrDefault(id);
-    static string[][] Table(string name)
+    static readonly Func<string, Tables> forBuild = CatalogProfile.ByBuild(build => new Tables(build));
+    static Tables Active => forBuild(Profile.Build);
+    internal static Dictionary<string, string[]> Relics => Active.Relics;
+    internal static Dictionary<string, string> Bosses => Active.Bosses;
+    internal static Dictionary<string, string[]> Potions => Active.Potions;
+    internal static Dictionary<string, string> RelicFit => Active.RelicFit;
+    internal static string? Effect(string id) => Active.Effects.GetValueOrDefault(id);
+    static string[][] Table(string build, string name)
     {
-        using var reader = new StreamReader(CatalogProfile.Open($"{Profile.Build}/{name}"));
+        using var reader = new StreamReader(CatalogProfile.Open($"{build}/{name}"));
         return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(l => l.TrimEnd('\r').Split('\t')).ToArray();
     }
     internal static Card Get(string id, string name, int cost, bool up, bool attack, bool vanilla = true)
     {
-        var roles = vanilla ? Tables.Roles.GetValueOrDefault(id) : null;
+        var roles = vanilla ? Active.Roles.GetValueOrDefault(id) : null;
         var immediate = up ? roles?.Up ?? [] : roles?.Base ?? [];
         var gives = immediate.Union(roles?.Deferred ?? []).ToArray();
         var needs = roles?.Needs ?? [];
@@ -102,7 +104,7 @@ internal static class Coach
             var cost = CurseValuation.Addition([c.Id], d);
             return new(c.Id, c.Name, -cost.Cost, cost.Reason, cost.Reason);
         }
-        bool auditedRare = Catalog.Profile.Build == "26660232" && !c.ForeignModel && c.Id is ("UNDEATH" or "TRANSFIGURE" or "OBLIVION");
+        bool auditedRare = Catalog.Profile.ReviewedAdapters && !c.ForeignModel && c.Id is ("UNDEATH" or "TRANSFIGURE" or "OBLIVION");
         if (!c.Known && !auditedRare) return new(c.Id, c.Name, double.NaN, "I don’t know this card well enough to rank it.", null);
         var pros = new List<(double w, string text)>();
         var cons = new List<(double w, string text)>();
@@ -114,7 +116,7 @@ internal static class Coach
         // Existing role and archetype weights already reward Sadness payoffs.
         if (specific != null && !d.Cards.Any(x => !x.ForeignModel && (x.Needs.Contains("sadness")
             || x.Id is "PUNCH_OF_JOY" or "COMPACT" or "FLAK_CANNON")))
-            cons.Add((c.Id == "SORROWFUL_STRIKE" ? 1.2 : .6, "Retained Sadness crowds later hands."));
+            cons.Add((c.Id == "SORROWFUL_STRIKE" && Catalog.Profile.Rules == "1131" ? 1.2 : .6, "Retained Sadness crowds later hands."));
         if (auditedRare)
         {
             if (c.Id == "UNDEATH")

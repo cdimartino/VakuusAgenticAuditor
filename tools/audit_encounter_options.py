@@ -1,4 +1,4 @@
-"""Check build 26660232 encounter accounting against an owned install (no game execution)."""
+"""Check encounter ledgers offline or against an exact owned install (no game execution)."""
 
 import argparse
 import csv
@@ -10,12 +10,9 @@ import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from audit_card_coverage import ASSEMBLY_SHAS, ROOT, audited_builds
 from catalog import english_cards
 
-ROOT = Path(__file__).resolve().parents[1]
-BUILD = "26660232"
-AUDIT = ROOT / "audit" / BUILD
-ASSEMBLY_SHA = "a671e9efb86a7b80405133105665867b053c787670d475b4347cf5ccc15cb5fb"
 FIELDNAMES = (
     "category",
     "id",
@@ -203,32 +200,20 @@ def exact(label, expected, observed):
         )
 
 
-def verify_release(pack, manifest, assembly):
-    (profile,) = [
-        p
-        for p in json.loads((ROOT / "mod/catalogs/index.json").read_text())
-        if p["build"] == BUILD
-    ]
-    release = json.loads((pack.parent / "release_info.json").read_text())
-    if (release["version"], release["commit"], release["main_assembly_hash"]) != (
-        profile["version"],
-        profile["commit"],
-        profile["assemblyHash"],
-    ):
-        raise ValueError(f"Pack release does not match Steam build {BUILD}")
+def verify_release(build, manifest, assembly):
     if manifest is not None:
         data = manifest.read_text()
-        for key, value in (("appid", "2868840"), ("buildid", BUILD)):
+        for key, value in (("appid", "2868840"), ("buildid", build)):
             actual = re.findall(rf'(?m)^\s*"{key}"\s+"([^"]+)"\s*$', data)
             if actual != [value]:
                 raise ValueError(f"Steam manifest {key} does not match {value}")
-    if hashlib.sha256(assembly.read_bytes()).hexdigest() != ASSEMBLY_SHA:
+    if hashlib.sha256(assembly.read_bytes()).hexdigest() != ASSEMBLY_SHAS.get(build):
         raise ValueError("Assembly does not match the audited macOS arm64 binary")
 
 
-def read_event_policy():
+def read_event_policy(audit_path):
     policy = {}
-    for line in (AUDIT / "encounter-event-policy.tsv").read_text().splitlines():
+    for line in (audit_path / "encounter-event-policy.tsv").read_text().splitlines():
         if not line or line.startswith("#"):
             continue
         root, options = line.split("\t")
@@ -305,7 +290,18 @@ def assembly_inventory(assembly):
     return values
 
 
-def audit(pack, assembly):
+def blitz_adapter_pending(build, kind, key, disposition):
+    return build == "26909018" and disposition == "conditional_live" and (
+        kind == "mode" and key == "Blitz"
+        or kind == "runtime_family" and key.startswith("BLITZ.")
+        or kind == "merchant_action" and key.startswith("MERCHANT.blitz.")
+        or kind == "event_control" and key == "NEOW.BLITZ"
+    )
+
+
+def audit(pack, assembly, build):
+    audit_path = ROOT / "audit" / build
+    catalog_path = ROOT / "mod/catalogs" / build
     tables = {
         name: english_cards(pack, name)
         for name in (
@@ -323,7 +319,7 @@ def audit(pack, assembly):
     }
     source = assembly_inventory(assembly)
     inventory = defaultdict(set)
-    with (AUDIT / "inventory.tsv").open() as stream:
+    with (audit_path / "inventory.tsv").open() as stream:
         for row in csv.DictReader(stream, delimiter="\t"):
             kind, identifier = row["category"], row["beta_id"]
             if not identifier:
@@ -354,15 +350,17 @@ def audit(pack, assembly):
                 ).encode()
             ).hexdigest()
             if fields is not None
-            else ASSEMBLY_SHA
+            else ASSEMBLY_SHAS[build]
         )
         field_names = ",".join(sorted(fields)) if show_fields and fields else "-"
         if (kind, key) in output:
             raise ValueError(f"Duplicate audit row: {kind}/{key}")
+        if blitz_adapter_pending(build, kind, key, disposition):
+            disposition, evidence = "deferred", "blitz_adapter_review_pending"
         output[kind, key] = (availability, disposition, evidence, payload, field_names)
 
     opts = option_stems(tables["events"])
-    policy = read_event_policy()
+    policy = read_event_policy(audit_path)
     exact("Event option policy vs shipped keys", opts, policy)
     for key, fields in opts.items():
         tag = policy[key]
@@ -488,9 +486,7 @@ def audit(pack, assembly):
         row("encounter_model", key, "test_only", "not_ranked", "mock_combat_model")
     bosses = {
         line.split("\t", 1)[0]
-        for line in (ROOT / "mod/catalogs" / BUILD / "bosses.tsv")
-        .read_text()
-        .splitlines()
+        for line in (catalog_path / "bosses.tsv").read_text().splitlines()
     }
     exact(
         "Boss tactic catalog IDs",
@@ -583,11 +579,7 @@ def audit(pack, assembly):
                 {owner for owner, _ in pools},
             )
             declared = set()
-            for line in (
-                (ROOT / "mod/catalogs" / BUILD / "ancient-gifts.tsv")
-                .read_text()
-                .splitlines()
-            ):
+            for line in (catalog_path / "ancient-gifts.tsv").read_text().splitlines():
                 owner, relic, fit, cue = line.split("\t")
                 if (owner, relic) in declared or not cue.strip() or not fit.strip():
                     raise ValueError(
@@ -924,7 +916,7 @@ def render(rows):
     return buf.getvalue()
 
 
-def check_snapshot(path, rows):
+def read_snapshot(path):
     with path.open() as stream:
         actual = stream.read()
     reader = csv.DictReader(io.StringIO(actual), delimiter="\t")
@@ -936,17 +928,55 @@ def check_snapshot(path, rows):
         if key in existing:
             raise ValueError(f"Duplicate coverage snapshot ID: {key}")
         existing[key] = tuple(item[k] for k in FIELDNAMES[2:])
+    if actual != render(existing):
+        raise ValueError("Coverage snapshot formatting differs")
+    return existing
+
+
+def check_snapshot(path, rows):
+    existing = read_snapshot(path)
     exact("Coverage snapshot vs audit sources", rows, existing)
     changed = [key for key in sorted(rows) if rows[key] != existing[key]]
     if changed:
         raise ValueError(f"Coverage row drift: {changed}")
-    if actual != render(rows):
-        raise ValueError("Coverage snapshot formatting differs")
+
+
+def check_offline(build):
+    audit_path = ROOT / "audit" / build
+    existing = read_snapshot(audit_path / "encounter-coverage.tsv")
+    policy = read_event_policy(audit_path)
+    options = {key: row for (kind, key), row in existing.items() if kind == "event_option"}
+    exact("Coverage snapshot vs event policy", policy, options)
+    for key, tag in policy.items():
+        if options[key][:3] != (*EVENT_RULES[tag], tag):
+            raise ValueError(f"Coverage policy drift: {key}")
+    inventory = defaultdict(set)
+    with (audit_path / "inventory.tsv").open() as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            if row["beta_id"]:
+                inventory[row["category"]].add(row["beta_id"])
+    for category, kind in (("events", "event"), ("ancients", "ancient"), ("encounters", "encounter")):
+        exact(
+            f"Coverage snapshot vs {category} inventory",
+            inventory[category],
+            (key for row_kind, key in existing if row_kind == kind),
+        )
+    with (ROOT / "mod/catalogs" / build / "ancient-gifts.tsv").open() as stream:
+        gifts = (
+            f"{owner}.pages.INITIAL.options.{relic}"
+            for owner, relic, _, _ in csv.reader(stream, delimiter="\t")
+        )
+        exact(
+            "Coverage snapshot vs gift rules",
+            gifts,
+            (key for kind, key in existing if kind == "ancient_relic"),
+        )
+    print(f"Build {build}: {len(existing)} encounter rows checked against committed evidence")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pack", type=Path)
+    parser.add_argument("pack", type=Path, nargs="?")
     parser.add_argument(
         "--assembly", type=Path, help="Exact arm64 sts2.dll (default: beside the PCK)"
     )
@@ -965,6 +995,16 @@ def main():
         help="Regenerate the audit TSV from the explicit policy",
     )
     args = parser.parse_args()
+    if args.pack is None:
+        if args.assembly or args.steam_manifest or args.write:
+            parser.error("--assembly, --steam-manifest and --write require a pack")
+        try:
+            for build in audited_builds():
+                check_offline(build)
+        except (OSError, ValueError, KeyError) as error:
+            parser.exit(1, f"Encounter coverage failed: {error}\n")
+        return
+
     pack = args.pack.resolve()
     assembly = args.assembly or pack.parent / "data_sts2_macos_arm64/sts2.dll"
     manifest = args.steam_manifest or next(
@@ -972,16 +1012,17 @@ def main():
         None,
     )
     try:
-        verify_release(pack, manifest, assembly)
-        rows = audit(pack, assembly.resolve())
-        path = AUDIT / "encounter-coverage.tsv"
+        (build,) = audited_builds(pack)
+        verify_release(build, manifest, assembly)
+        rows = audit(pack, assembly.resolve(), build)
+        path = ROOT / "audit" / build / "encounter-coverage.tsv"
         if args.write:
             path.write_text(render(rows))
         else:
             check_snapshot(path, rows)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Encounter coverage failed: {error}\n")
-    print(f"Build {BUILD}: {len(rows)} accounted rows; static inventory only")
+    print(f"Build {build}: {len(rows)} accounted rows; static inventory only")
     print("Categories:", dict(sorted(Counter(k[0] for k in rows).items())))
     print(
         "Event options:",

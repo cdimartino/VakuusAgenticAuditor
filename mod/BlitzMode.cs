@@ -3,7 +3,7 @@ namespace Auditor;
 internal static class BlitzMode
 {
     internal static bool Active(string? exactBuild, string mode, string network, int players, bool custom = false) =>
-        exactBuild == "26660232" && mode == "Blitz" && network == "Singleplayer" && players == 1 && !custom;
+        CatalogProfile.HasReviewedBlitz(exactBuild) && mode == "Blitz" && network == "Singleplayer" && players == 1 && !custom;
 
     internal static string? Difficulty(int level)
     {

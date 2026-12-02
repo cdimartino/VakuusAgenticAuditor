@@ -5,11 +5,12 @@ using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
 
 namespace Auditor;
 
-// Read-only adapter audited against installed build 26660232.
+// Read-only adapter for exact builds with audited selector fields.
 internal static class BlitzDraftSelection
 {
     internal static (CardModel[] Cards, int Min, int Max, int[] Selected)? Read(NSimpleCardSelectScreen screen)
     {
+        if (!Catalog.Profile.ReviewedAdapters) return null;
         // Only reward additions, not generic discard/exhaust/remove selectors.
         if (AccessTools.Field(typeof(NSimpleCardSelectScreen), "_cardResults")?.GetValue(screen) == null
             || AccessTools.Field(typeof(NSimpleCardSelectScreen), "_prefs")?.GetValue(screen) is not CardSelectorPrefs prefs
@@ -24,7 +25,7 @@ internal static class BlitzDraftSelection
 
     internal static string? DeckTarget(NCardGridSelectionScreen screen, Deck deck, Func<CardModel, Card> read)
     {
-        if (!Catalog.Profile.Exact) return null;
+        if (!Catalog.Profile.ReviewedAdapters) return null;
         var type = screen.GetType();
         if (type.Assembly != typeof(NCardGridSelectionScreen).Assembly
             || AccessTools.Field(type, "_prefs")?.GetValue(screen) is not CardSelectorPrefs prefs
@@ -48,6 +49,7 @@ internal static class BlitzDraftSelection
 
     internal static (CardModel[][] Bundles, bool CanSkip)? Read(NChooseABundleSelectionScreen screen)
     {
+        if (!Catalog.Profile.ReviewedAdapters) return null;
         if (AccessTools.Field(typeof(NChooseABundleSelectionScreen), "_bundles")?.GetValue(screen)
                 is not IReadOnlyList<IReadOnlyList<CardModel>> bundles
             || AccessTools.Field(typeof(NChooseABundleSelectionScreen), "_canSkip")?.GetValue(screen) is not bool canSkip)

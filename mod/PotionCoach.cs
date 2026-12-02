@@ -35,7 +35,7 @@ internal static class PotionCoach
                 choices.Add((35, $"Drink {b.Name} before your first attack{(b.Id == "FLEX_POTION" ? " while you can attack repeatedly this turn" : " for lasting Strength in this fight")}."));
             if (!pivot && b.Amount > 0 && b.Id is "FIRE_POTION" or "EXPLOSIVE_AMPOULE" or "POTION_SHAPED_ROCK")
             {
-                var kills = Enumerable.Range(0, foes.Length).Where(j => b.Targets[j] && remaining[j] > 0 && remaining[j] <= TurnCoach.TargetDamage(foes[j], b.Amount))
+                var kills = Enumerable.Range(0, foes.Length).Where(j => b.Targets[j] && remaining[j] > 0 && remaining[j] <= TurnCoach.TargetDamage(foes[j], b.Amount, block: line.RemainingBlock?[j]))
                     .OrderByDescending(j => foes[j].Intent).ToArray();
                 if (kills.Length == 0) continue;
                 bool all = b.Id == "EXPLOSIVE_AMPOULE";

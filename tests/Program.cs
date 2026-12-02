@@ -20,6 +20,7 @@ var profiles = new[] { Catalog.Profile with { Version = "v0.113.9", Build = "9" 
 Check(CatalogProfile.Select(profiles, "v0.113.10", "new", null, true)?.Build == "9" && CatalogProfile.Select(profiles, "v0.113.12", "new", null, true)?.Build == "11", "override selects numeric nearest supported rules, older patch on ties");
 Check(CatalogProfile.Select(profiles, "v0.113.10", "new", null, false) == null && CatalogProfile.Select(profiles, "v1.0.0", null, null, true) == null && CatalogProfile.Select(profiles, "unknown", null, null, true) == null, "fallback requires opt-in and a comparable major version");
 Check(CatalogProfile.Find("v0.113.1", "d09d48e5", -1414792094, true) == Catalog.Profile, "exact build wins with override enabled");
+BetaCatalogRegression.Run(Check);
 var deck = new Deck(Enumerable.Repeat(C("STRIKE_IRONCLAD"), 6).Concat(Enumerable.Repeat(C("DEFEND_IRONCLAD"), 4)).ToArray(), 70, 80, 1, false, []);
 foreach (var (who, enabler, payoff) in new[]{
     ("Ironclad","TRUE_GRIT","FEEL_NO_PAIN"),("Silent","BLADE_DANCE","ACCURACY"),
@@ -74,7 +75,7 @@ Check(Use([shield, fire], 24, 24)!.Contains("Fire Potion after your cards"), "pr
 Check(Use([fire with { Targets = [false] }], 24, 24) == null, "no fire potion suggestion for illegal target");
 Check(Use([new("STRENGTH_POTION", "Strength Potion", 0, [true])], 240, 0)!.Contains("before your first attack"), "time strength before boss attacks");
 var vitriol = new Play("Vitriol", 0, 0, 0, 0, [0], Weak: 1, Sadness: 1, Skill: true);
-var punch = new Play("Punch of Joy", 2, 0, 0, 0, [14], Converts: true, Attack: true);
+var punch = new Play("Punch of Joy", 2, 0, 0, 0, [14], Converts: 1, Attack: true);
 Play[] fool = [punch, attack, new("Jest", 2, 0, 0, 12, [-1], Sadness: 1), attack, vitriol];
 var combo = Turn(fool, [new("Giant", 240, 0)], 3);
 Check(combo.Joy == 1 && combo.Steps.FindIndex(s => s.Card == 4) < combo.Steps.FindIndex(s => s.Card == 0), "Fool turn: use Vitriol before Punch of Joy regardless of hand order");

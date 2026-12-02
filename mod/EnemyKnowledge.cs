@@ -3,10 +3,9 @@ namespace Auditor;
 // Inputs are a snapshot of one visible intent. Never resolve a branch to populate these fields.
 internal static class EnemyKnowledge
 {
-    const string Build = "26660232";
-    static readonly Lazy<Dictionary<(string, string), string>> Moves = new(() =>
+    static readonly Func<string, Dictionary<(string, string), string>> movesByBuild = CatalogProfile.ByBuild(build =>
     {
-        using var reader = new StreamReader(CatalogProfile.Open(Build + "/enemy-patterns.tsv"));
+        using var reader = new StreamReader(CatalogProfile.Open($"{build}/enemy-patterns.tsv"));
         var moves = new Dictionary<(string, string), string>();
         while (reader.ReadLine() is { } line)
         {
@@ -19,13 +18,14 @@ internal static class EnemyKnowledge
     internal static string Describe(string? exactBuild, string monsterId, string? currentMoveId,
         string? followUpType, string? followUpId, IEnumerable<(string Id, int Amount)> powers, string? lastLoggedMoveId = null)
     {
-        if (exactBuild != Build || string.IsNullOrWhiteSpace(currentMoveId)) return "";
+        if (Catalog.Profile is not { Exact: true } profile || exactBuild != profile.Build || string.IsNullOrWhiteSpace(currentMoveId)) return "";
+        var moves = movesByBuild(profile.Build);
         string Label(string id)
         {
             string name = id.EndsWith("_MOVE", StringComparison.Ordinal) ? id[..^5] : id;
             return name.Replace('_', ' ').ToLowerInvariant();
         }
-        string Move(string id) => Moves.Value.TryGetValue((monsterId, id), out var kind)
+        string Move(string id) => moves.TryGetValue((monsterId, id), out var kind)
             ? $"{Label(id)} ({kind})" : Label(id);
         string next = followUpType switch
         {
@@ -39,16 +39,16 @@ internal static class EnemyKnowledge
             "RandomBranchState" => "random follow-up; recheck intent",
             _ => "follow-up unknown"
         };
-        var cue = powers.Where(p => p.Amount > 0).Select(p => PowerCue(p.Id, p.Amount))
+        var cue = powers.Where(p => p.Amount > 0).Select(p => PowerCue(p.Id, p.Amount, profile.Rules == "1140"))
             .Where(c => c.Text != null).OrderBy(c => c.Priority).FirstOrDefault().Text;
         return $"{Move(currentMoveId)}; {next}" + (cue == null ? "" : $". {cue}");
     }
 
     // One actionable visible power; prioritize effects that can invalidate the apparent kill.
-    static (int Priority, string? Text) PowerCue(string id, int n) => id switch
+    static (int Priority, string? Text) PowerCue(string id, int n, bool capAfterBlock) => id switch
     {
         "ILLUSION_POWER" => (0, "Illusion revives next turn"),
-        "HARD_TO_KILL_POWER" => (1, $"Damage capped at {n} per hit"),
+        "HARD_TO_KILL_POWER" => (1, $"{(capAfterBlock ? "HP loss" : "Damage")} capped at {n} per hit"),
         "INTANGIBLE_POWER" => (2, "Damage capped at 1 this turn"),
         "SLIPPERY_POWER" => (3, "Next HP loss capped at 1"),
         "BUFFER_POWER" => (4, "Buffer prevents HP loss"),
