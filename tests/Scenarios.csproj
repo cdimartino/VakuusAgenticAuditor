@@ -11,7 +11,7 @@
   <ItemGroup><Compile Include="../mod/Archetypes.cs;../mod/RunReview.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../mod/CatalogProfile.cs" />
     <EmbeddedResource Include="../audit/**/card-coverage.tsv" LogicalName="auditor/catalogs/%(RecursiveDir)%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../audit/**/encounter-coverage.tsv" LogicalName="tests/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../audit/**/encounter-coverage.tsv" LogicalName="auditor/catalogs/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="../mod/catalogs/index.json" LogicalName="auditor/catalogs/index.json" />
     <EmbeddedResource Include="../mod/catalogs/**/*.tsv" LogicalName="auditor/catalogs/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

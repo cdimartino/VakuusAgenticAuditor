@@ -56,13 +56,17 @@ internal static class CombatGuidance
 
     internal static string Risk(TurnLine line, Foe[] foes, int hp, bool detailed)
     {
+        if (line.RecheckSpawn) return "Recheck the Wrigglers’ intents after they spawn.";
         bool lethal = line.Incoming + line.HpCost >= hp;
         string text = lethal ? $"Danger: estimated lethal ({line.Incoming + line.HpCost} HP loss vs {hp} HP)." :
-            line.Incoming == 0 ? "No attack damage expected this turn." : $"Expect {line.Incoming} damage after block.";
-        if (detailed && line.RawIntent > 0)
+            line.Incoming > 0 ? $"Expect {line.Incoming} damage after block." :
+            line.HeldStatus.Damage > 0 ? "Block covers expected damage." : "No attack damage expected this turn.";
+        if (detailed && line.RawIntent + line.HeldStatus.Damage > 0)
             text += $" Intent {line.RawIntent}" + (line.RemovedIntent > 0 ? $" − {line.RemovedIntent} from kills" : "")
-                + (line.WeakReduction > 0 ? $" − {line.WeakReduction} from Weak" : "") + $" − {line.ExpectedBlock} block.";
-        if (line.HpCost > 0) text += $" Cards cost {line.HpCost} HP.";
+                + (line.WeakReduction > 0 ? $" − {line.WeakReduction} from Weak" : "")
+                + (line.HeldStatus.Damage > 0 ? $" + {line.HeldStatus.Damage} turn-end status damage" : "") + $" − {line.ExpectedBlock} block.";
+        if (line.HeldStatus.Hp > 0) text += $" Held Status costs {line.HeldStatus.Hp} HP through Block.";
+        if (line.HpCost > line.HeldStatus.Hp) text += $" Plays cost {line.HpCost - line.HeldStatus.Hp} HP.";
         if (foes.Any(f => f.Illusion)) text += " Watch for a returning Illusion.";
         return text;
     }

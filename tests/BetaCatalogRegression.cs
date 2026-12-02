@@ -22,6 +22,10 @@ internal static class BetaCatalogRegression
         Catalog.Profile = beta!;
         check(Catalog.Profile.ReviewedAdapters && !BlitzMode.Active(Catalog.Profile.Build, "Blitz", "Singleplayer", 1),
             "the exact beta uses reviewed adapters and leaves Blitz room advice gated");
+        var infection = Read("INFECTION") with { IsStatus = true };
+        check(StatusCardGuide.Hand([new(infection, false)], 0).UncertainRisk
+            && StatusCardGuide.Hand([new(infection, false, 5)], 0) is { UncertainRisk: false, Risk.Damage: 5 },
+            "new beta observes the held Status amount without borrowing an older default");
         var twin = Read("TWIN_SHOT");
         check(twin.CombatHas("shots") && twin.CombatHas("multiple hits") && !Read("RAPID_SHOT").Known,
             "new beta replaces Rapid Shot with a two-hit Shoot profile");
@@ -43,6 +47,11 @@ internal static class BetaCatalogRegression
             && !ResolveOptimism(0, 4).Boundary && ResolveOptimism(2, 4) is { DrawBoundary: true, Fit: 2 }
             && ResolveOptimism(2, 0) is { Boundary: true, DrawBoundary: false },
             "Optimism values observed Sadness and respects blocked draw");
+        CardPlayEffects.Result ResolveChoice(string id, int sadness) =>
+            CardPlayEffects.Resolve(Catalog.Effect(id), _ => 0, 0, 0, 1, 0, sadness: sadness);
+        check(ResolveChoice("FLORESCENCE", 0).Boundary && ResolveChoice("WAH_KI", 0).Boundary
+            && !ResolveChoice("GROWTH", 0).Boundary && ResolveChoice("GROWTH", 1).Boundary,
+            "forecast stops for a card choice or a transform with held Sadness");
         AncientGiftCatalogRegression.Run(check);
 
         Catalog.Profile = approximate!;

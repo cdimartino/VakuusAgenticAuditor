@@ -18,3 +18,7 @@ inventory and changed combat hooks were inspected offline.
 
 See the [assembly and mechanics review](card-changes.md) and the
 [exact-build audit instructions](card-coverage.md) for reproduction.
+
+The held-Status planner reads the observed instance amount on this build.
+When the amount is unavailable, it leaves the turn-end forecast uncertain.
+The earlier build's fallback amounts are scoped to build `26660232`.

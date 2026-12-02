@@ -30,6 +30,21 @@ internal static class EventEffectsRegression
         ];
         check(EventCoach.Evaluate(gifts, full, true) == "I can't compare these choices.",
             "unmodeled Ancient gifts show one short note without repeating the options");
+        check(EventCoach.Evaluate(gifts, full, true, owner: "DARV") == "I can't compare these choices.",
+            "recognized fallback leaves unmodeled Ancient offers condensed");
+        check(EventCoach.Recognized("SELF_HELP_BOOK", [new("Read", "Choose an Attack.")])?.Contains("Choose an Attack.") == true,
+            "Self-Help Book is a recognized normal event");
+        (EventPick, bool)[] changedCourier = [(new("Odd delivery", "Gain 10 Gold."), true)];
+        check(EventCoach.Courier(changedCourier, 1, false) == null
+            && EventCoach.Evaluate(changedCourier, full, false, owner: "POTION_COURIER")?.Contains("Gain 10 Gold") == true,
+            "unrecognized automatic Courier offer still reaches the generic evaluator");
+        var unranked = EventCoach.Evaluate([
+            (new("Random upgrade", "Upgrade a [gold]random[/gold] card."), true),
+            (new("Lock", "Pay 100 Gold."), false)
+        ], full, true, owner: "AMALGAMATOR");
+        check(unranked == "Random upgrade: Upgrade a random card.\nThese choices are unranked."
+            && EventCoach.Recognized("MODDED_EVENT", [accept]) == null,
+            "recognized fallback shows enabled choices and live effects without a guess");
         check(EventCoach.Evaluate(spirit, full, true, muted: true) == null, "event mute gate preserved");
         check(EventCoach.Evaluate([(reject, true)], full, false)!.StartsWith("Rejection:"), "non-pick mode describes without command");
         EventPick leave = new("Leave", "Leave.");
