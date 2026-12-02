@@ -33,7 +33,9 @@ with ZipFile("dist/WorkshopWorkspace.zip") as workspace:
             "Workspace template must omit visibility because ModUploader applies it to the live listing"
         )
     if not config["changeNote"].startswith(manifest["version"] + "\n- "):
-        raise SystemExit("Workshop change note must start with the manifest version and a bullet")
+        raise SystemExit(
+            "Workshop change note must start with the manifest version and a bullet"
+        )
     for img in ("image.png", "previews/event.jpg", "previews/potion-rewards.jpg"):
         if not 0 < workspace.getinfo(img).file_size < 1_000_000:
             raise SystemExit("Workshop preview exceeds uploader limits")
