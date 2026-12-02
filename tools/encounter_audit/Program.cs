@@ -45,7 +45,8 @@ foreach (var (id, type, methods) in new[] {
     ("THERMAE_NONUPEIPE", "ThermaeNonupeipe", "CalculateVars"),
 })
 {
-    var available = md.GetTypeDefinition(types["MegaCrit.Sts2.Core.Models.Events." + type]).GetMethods();
+    if (!types.TryGetValue("MegaCrit.Sts2.Core.Models.Events." + type, out var eventType)) continue;
+    var available = md.GetTypeDefinition(eventType).GetMethods();
     foreach (var name in methods.Split(' '))
     {
         var method = available.Select(md.GetMethodDefinition).Single(m => md.GetString(m.Name) == name);

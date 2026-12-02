@@ -29,3 +29,9 @@ curl --fail --silent --show-error --location --retry 3 "https://api.nuget.org/v3
 echo "5859056f34b95a0d1894c36096254292b87ff40458751e26d5108a4ddfb60dfa  $tmp/ref-114.zip" | shasum -a 256 -c -
 unzip -q "$tmp/ref-114.zip" 'ref/net9.0/*' -d "$tmp/beta-114"
 dotnet build mod/VakuusAgenticAuditor.csproj -c Release -warnaserror -t:Rebuild -p:GameData="$tmp/beta-114/ref/net9.0" -o "$tmp/beta-114/build"
+# Compile the shared API against the public branch with the beta-only adapters omitted.
+ver=0.111.1
+curl --fail --silent --show-error --location --retry 3 "https://api.nuget.org/v3-flatcontainer/$pkg/$ver/$pkg.$ver.nupkg" -o "$tmp/ref-111.zip"
+echo "b018b2d881767298abc98dc3b797a0b14af30f3c229f47545e60a1dcf1b676ef  $tmp/ref-111.zip" | shasum -a 256 -c -
+unzip -q "$tmp/ref-111.zip" 'ref/net9.0/*' -d "$tmp/public-111"
+dotnet build mod/VakuusAgenticAuditor.csproj -c Release -warnaserror -t:Rebuild -p:AuditorPublicGameApi=true -p:GameData="$tmp/public-111/ref/net9.0" -o "$tmp/public-111/build"

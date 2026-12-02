@@ -21,7 +21,7 @@ internal static class EnemyKnowledge
         string? followUpType, string? followUpId, IEnumerable<(string Id, int Amount)> powers, string? lastLoggedMoveId = null, bool approximateStatusRules = false, int statusCount = 0)
     {
         var profile = Catalog.Profile;
-        bool legacy = profile.Rules == "1131";
+        bool legacy = profile.Rules != "1140";
         if (string.IsNullOrWhiteSpace(currentMoveId)) return "";
         string? infection = (monsterId, currentMoveId) is ("PHROG_PARASITE", "INFECT_MOVE") or ("WRIGGLER", "WRIGGLE_MOVE")
             ? (statusCount > 0 ? $"adds {statusCount} Infection" : "adds Infection") + " to the discard pile"

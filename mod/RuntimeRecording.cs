@@ -66,12 +66,17 @@ internal sealed class RuntimeRecording
             pc?.Hand.Cards.Select(Card).ToArray() ?? [], p.Deck.Cards.Select(Card).ToArray(),
             p.Relics.Select(x => x.Id.Entry).ToArray(), p.Potions.Select(x => x.Id.Entry).ToArray(),
             p.Creature.Powers.Select(x => new JournalPower(x.Id.Entry, x.Amount)).ToArray(), enemies,
-            pc?.Stars ?? 0, pc?.AvailableArrowCount ?? 0, pc?.DrawPile.Cards.Count ?? 0,
+            pc?.Stars ?? 0, Arrows(pc), pc?.DrawPile.Cards.Count ?? 0,
             pc?.DiscardPile.Cards.Count ?? 0, pc?.ExhaustPile.Cards.Count ?? 0,
             MegaCrit.Sts2.Core.Nodes.Screens.Map.NMapScreen.Instance?.IsOpen == true ? "map"
                 : overlay?.GetType().Name, selectionState, p.Character.Id.Entry, r.AscensionLevel, Catalog.Profile?.Build, Choices(),
             inCombat ? pc?.GetPet<MegaCrit.Sts2.Core.Models.Monsters.Osty>()?.CurrentHp : null);
     }
+
+    static readonly Func<PlayerCombatState, int>? arrowCount =
+        typeof(PlayerCombatState).GetProperty("AvailableArrowCount")?.GetMethod?.CreateDelegate<Func<PlayerCombatState, int>>();
+
+    internal static int Arrows(PlayerCombatState? state) => state == null ? 0 : arrowCount?.Invoke(state) ?? 0;
 
     static JournalChoice[] Choices()
     {

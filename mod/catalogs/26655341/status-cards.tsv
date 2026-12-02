@@ -1,0 +1,19 @@
+id	title	trigger	reward	cue	amount
+BECKON	Beckon	end-hp	-3	Clear it before turn end to avoid losing HP through Block.	6
+BURN	Burn	end-damage	-2	Left in hand at turn end, it deals blockable damage.	2
+DAZED	Dazed	ethereal	-1	It exhausts if left in hand at turn end.	-
+DEBRIS	Debris	play	-1	Playing it spends energy to exhaust it.	-
+DEPRECATED_CARD	Deprecated Card	legacy	-	Playing this legacy card draws one and removes its deck copy if present.	-
+DISINTEGRATION	Disintegration	chosen	-	Take the shown amount of blockable damage at turn end.	-
+FRANTIC_ESCAPE	Frantic Escape	play	-	Playing it increases your Sandpit distance if targeted; its cost rises this combat.	-
+INFECTION	Infection	end-damage	-2	Left in hand at turn end, it deals blockable damage.	3
+MIND_ROT	Mind Rot	chosen	-	Draw 1 fewer card each turn.	-
+MOCK_STATUS_CARD	Mock Status Card	mock	-	Test fixture; no decision policy.	-
+SLIMED	Slimed	play	-1	Playing it draws one, then exhausts it.	-
+SLOTH	Sloth	chosen	-	Play at most 3 cards per turn.	-
+SOOT	Soot	clog	-1	It takes a hand slot without a native play effect.	-
+TOXIC	Toxic	end-damage	-2	Playing it exhausts it; left in hand at turn end, it deals blockable damage.	5
+VOID	Void	draw	-2	Drawing it costs energy. Holding it does not charge you again; it is Ethereal.	1
+WASTE_AWAY	Waste Away	chosen	-	Have 1 less maximum energy per turn.	-
+WITHER	Wither	end-damage	-2	Its damage increases with each fake upgrade.	3
+WOUND	Wound	clog	-1	It takes a hand slot without a native play effect.	-

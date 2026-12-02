@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Godot;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -11,18 +13,21 @@ namespace Auditor;
 /// <summary>Adapts verified native Blitz merchant models to the pure coach.</summary>
 internal static class BlitzMerchantRuntime
 {
-    internal static string? Shop(NBlitzMerchantRoom room, Player player, Deck deckSnapshot)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static (string? Advice, Control Inventory)? Shop(Player player, Func<Deck> deckSnapshot)
     {
-        var screen = room.Inventory;
-        if (screen?.IsOpen != true) return null;
+#if AUDITOR_PUBLIC_GAME_API
+        return null;
+#else
+        if (NBlitzMerchantRoom.Instance?.Inventory is not { IsOpen: true } screen) return null;
         var inventory = screen.Inventory;
-        if (inventory is not { IsBlitzShop: true }) return null;
-        var entries = VisibleSlots(screen)
+        if (inventory is not { IsBlitzShop: true }) return (null, screen);
+        var entries = Entry.Visible<NBlitzMerchantSlot>(screen)
             .Where(slot => slot.IsVisibleInTree() && slot.Hitbox.IsEnabled &&
                 slot.Entry is BlitzMerchantEntry entry && entry.IsStocked)
             .Select(slot => (BlitzMerchantEntry)slot.Entry)
             .ToArray();
-        if (entries.Length == 0) return null;
+        if (entries.Length == 0) return (null, screen);
         var deck = player.Deck.Cards;
         var offers = entries.Select(entry =>
         {
@@ -52,7 +57,8 @@ internal static class BlitzMerchantRuntime
             .GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint)
             .Where(c => c.CanBeGeneratedByModifiers && c.IsAllowedInRun(player.RunState))
             .Select(c => c.Id.Entry).Distinct().ToArray();
-        var curseCosts = possibleCurses.Select(id => (Id: id, Cost: CurseValuation.Addition([id], deckSnapshot)))
+        var snapshot = deckSnapshot();
+        var curseCosts = possibleCurses.Select(id => (Id: id, Cost: CurseValuation.Addition([id], snapshot)))
             .OrderByDescending(x => x.Cost.Cost).ToArray();
         double meanCurseCost = curseCosts.Length == 0 ? 0 : curseCosts.Average(x => x.Cost.Cost);
         string curseRisk = curseCosts.Length == 0 ? "Curse pool unavailable for valuation." :
@@ -60,7 +66,7 @@ internal static class BlitzMerchantRuntime
                 .Select(x => CurseValuation.Names.GetValueOrDefault(x.Id, x.Id)))
                 + "; the actual curse is randomly selected.";
 
-        return BlitzMerchant.Compare(offers, new(
+        return (BlitzMerchant.Compare(offers, new(
             inventory.BlitzChoicesRemaining,
             entries.Length,
             player.Creature.CurrentHp,
@@ -72,18 +78,21 @@ internal static class BlitzMerchantRuntime
             deck.Count(c => c.Type == CardType.Curse && c.IsRemovable),
             deck.Count,
             meanCurseCost,
-            curseRisk));
+            curseRisk)), screen);
+#endif
     }
 
-    static IEnumerable<NBlitzMerchantSlot> VisibleSlots(Godot.Node root)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static IEnumerable<Control> Slots(Node root)
     {
-        foreach (var child in root.GetChildren())
-        {
-            if (child is Godot.CanvasItem item && !item.IsVisibleInTree()) continue;
-            if (child is NBlitzMerchantSlot slot) yield return slot;
-            foreach (var nested in VisibleSlots(child)) yield return nested;
-        }
+#if AUDITOR_PUBLIC_GAME_API
+        return [];
+#else
+        return Entry.Visible<NBlitzMerchantSlot>(root);
+#endif
     }
+
+#if !AUDITOR_PUBLIC_GAME_API
 
     static IEnumerable<CardModel> EnchantTargets(BlitzMerchantEntry entry, IEnumerable<CardModel> deck)
     {
@@ -98,4 +107,5 @@ internal static class BlitzMerchantRuntime
         };
         return enchant == null ? [] : deck.Where(enchant.CanEnchant);
     }
+#endif
 }

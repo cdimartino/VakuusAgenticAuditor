@@ -15,6 +15,7 @@ from catalog import english_cards, providers
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSEMBLY_SHAS = {
+    "26655341": "0dba5816282c6483d9305032acbe1a9be1e5e31b505421834ef7d1e786c19abf",
     "26660232": "a671e9efb86a7b80405133105665867b053c787670d475b4347cf5ccc15cb5fb",
     "26909018": "ae309f852fb69204a59c04b7b5af63acc839829c65c1349777621ce616e65310",
 }
@@ -234,10 +235,10 @@ def direct_roles(card, text, up):
     return tags | EXTRA_GIVES.get(card, set())
 
 
-def policy(card, gives, needs, statuses):
+def policy(build, card, gives, needs, statuses):
     if card in statuses:
         return "typed-status" if statuses[card] != "-" else "abstain"
-    if card in {"UNDEATH", "TRANSFIGURE", "OBLIVION"}:
+    if build != "26655341" and card in {"UNDEATH", "TRANSFIGURE", "OBLIVION"}:
         return "bespoke-reward"
     if card in CURSES:
         return "typed-curse"
@@ -325,8 +326,8 @@ def generate(build, ids, roles, effects, records, statuses, deferred_roles):
                 csv_tags(up),
                 csv_tags(needs),
                 effect,
-                policy(card, base or deferred, needs, statuses),
-                policy(card, up or deferred, needs, statuses),
+                policy(build, card, base or deferred, needs, statuses),
+                policy(build, card, up or deferred, needs, statuses),
                 ",".join(notes) or "-",
                 deferred,
                 "yes" if card in SETUP_ONLY else "no",
@@ -344,8 +345,10 @@ def check(build, args):
     with (cat / "status-cards.tsv").open() as stream:
         status_rows = list(csv.DictReader(stream, delimiter="\t"))
     statuses = {row["id"]: row["reward"] for row in status_rows}
-    if len(status_rows) != len(statuses) or len(statuses) != 20:
-        raise ValueError("expected 20 distinct native Status model IDs")
+    if len(status_rows) != len(statuses) or len(statuses) != (
+        18 if build == "26655341" else 20
+    ):
+        raise ValueError("unexpected number of distinct native Status model IDs")
     if args.assembly:
         with args.assembly.open("rb") as stream:
             digest = hashlib.sha256()
@@ -403,8 +406,8 @@ def check(build, args):
             src != source
             or [gives, wants] != roles.get(card, ["", ""])
             or effect != effects.get(card, [""])[0]
-            or bp != policy(card, base or deferred, needs, statuses)
-            or upolicy != policy(card, up or deferred, needs, statuses)
+            or bp != policy(build, card, base or deferred, needs, statuses)
+            or upolicy != policy(build, card, up or deferred, needs, statuses)
             or deferred != deferred_roles.get(card, "")
             or setup != ("yes" if card in SETUP_ONLY else "no")
             or (source != "model+text" and any((base, up, needs, effect)))
