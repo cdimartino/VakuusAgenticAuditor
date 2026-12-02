@@ -42,7 +42,7 @@ internal static class EventCoach
     {
         using var reader = new StreamReader(CatalogProfile.Open("26660232/encounter-coverage.tsv"));
         return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Split('\t')).Where(row => row[0] is "event" or "ancient")
+            .Select(line => line.Split('\t')).Where(row => row[0] == "event")
             .Select(row => row[1]).ToHashSet(StringComparer.Ordinal);
     });
 

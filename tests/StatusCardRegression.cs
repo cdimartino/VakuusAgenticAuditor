@@ -20,8 +20,15 @@ internal static class StatusCardRegression
             "one held Infection is quantitative and names an available status payoff");
         check(StatusCardGuide.Hand([new(infection, false), new(infection, false), new(S("BURN"), false)], 0).Risk.Damage == 8,
             "duplicate status instances each contribute");
-        check(StatusCardGuide.Hand([new(S("WITHER"), false, 9)], 0).Risk.Damage == 9,
-            "live Wither amount supersedes the base value");
+        var wither = S("WITHER");
+        var upgraded = StatusCardGuide.Observe(wither, false, key => key == "Damage" ? 9 : null);
+        check(StatusCardGuide.Hand([upgraded], 0) is { Risk.Damage: 9, Cue: var upgradedCue }
+            && upgradedCue!.Contains("+9 damage"), "live Wither damage key supersedes the base value and is shown");
+        var missing = StatusCardGuide.Hand([StatusCardGuide.Observe(wither, false, _ => null)], 0);
+        check(missing.UncertainRisk && missing.Cue!.Contains("live damage unavailable, base 3"),
+            "missing Wither value names the base and suspends the forecast");
+        var beckon = StatusCardGuide.Observe(S("BECKON"), true, key => key == "HpLoss" ? 7 : null);
+        check(StatusCardGuide.Hand([beckon], 0).Risk.Hp == 7, "live Beckon reads HpLoss independently of blockable damage");
         check(StatusCardGuide.Hand([new(S("WITHER"), false, -1)], 0).UncertainRisk, "invalid end damage cannot be quantified");
         var choices = new[] { "AMNESIA", "DISINTEGRATION", "MIND_ROT", "SLOTH", "WASTE_AWAY" }.Select(S).ToArray();
         foreach (int size in new[] { 3, 4, 5 })

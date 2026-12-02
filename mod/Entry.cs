@@ -484,14 +484,12 @@ public static class Entry
                             b.Option.Description?.GetFormattedText() ?? "", b.Option.Relic?.Title.GetFormattedText())).ToArray();
                         if (owner == "POTION_COURIER")
                             text = EventCoach.Courier(picks.Select(o => (o, true)).ToArray(),
-                                p.PotionSlots.Count - p.Potions.Count(), false, p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "SOZU"))
-                                ?? EventCoach.Recognized(owner, picks);
-                        else
-                            text = EventCoach.Evaluate(picks.Select(o => (o, true)).ToArray(), new(p.Creature.CurrentHp,
-                                p.Creature.MaxHp, p.Gold, DeckOf(r, p), UpgradeTargets: p.Deck.Cards.Count(c => c.IsUpgradable),
-                                RemovalTargets: p.Deck.Cards.Count(c => c.IsRemovable),
-                                TransformTargets: p.Deck.Cards.Count(c => c.Type != CardType.Quest && c.IsTransformable),
-                                EmptyPotionSlots: p.PotionSlots.Count - p.Potions.Count(), ResolveNamedCard: ResolveOfferCard), P.ExplicitPick, owner: owner);
+                                p.PotionSlots.Count - p.Potions.Count(), false, p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "SOZU"));
+                        text ??= EventCoach.Evaluate(picks.Select(o => (o, true)).ToArray(), new(p.Creature.CurrentHp,
+                            p.Creature.MaxHp, p.Gold, DeckOf(r, p), UpgradeTargets: p.Deck.Cards.Count(c => c.IsUpgradable),
+                            RemovalTargets: p.Deck.Cards.Count(c => c.IsRemovable),
+                            TransformTargets: p.Deck.Cards.Count(c => c.Type != CardType.Quest && c.IsTransformable),
+                            EmptyPotionSlots: p.PotionSlots.Count - p.Potions.Count(), ResolveNamedCard: ResolveOfferCard), P.ExplicitPick, owner: owner);
                     }
                     text ??= EventCoach.Unsupported(eventManual);
                 }
@@ -863,12 +861,8 @@ public static class Entry
         if (p.Relics.Any(x => x.Id.Entry == "RUNIC_DOME") || enemies.Any(e => e.Monster?.NextMove == null)) return (null, null);
         if (enemies.Length == 0) return (null, null);
         var held = pc.Hand.Cards.Where(c => c.Type == CardType.Status).ToDictionary(c => c, c =>
-        {
-            var card = Read(c);
-            string key = card.Id == "BECKON" ? "HpLoss" : "Damage";
-            int? amount = c.DynamicVars.TryGetValue(key, out var value) ? value.IntValue : null;
-            return new StatusCardGuide.Observation(card, c.CanPlay(), amount);
-        });
+            StatusCardGuide.Observe(Read(c), c.CanPlay(),
+                key => c.DynamicVars.TryGetValue(key, out var value) ? (int)value.BaseValue : null));
         var status = StatusCardGuide.Hand(held.Values, p.Creature.Powers.OfType<MegaCrit.Sts2.Core.Models.Powers.DisintegrationPower>()
             .FirstOrDefault()?.Amount ?? 0, pc.Hand.Cards.Where(c => c.Id.Entry is "COMPACT" or "FLAK_CANNON" or "ITERATION").Select(Read));
         if (status.UncertainRisk || p.Creature.Powers.Any(v => v is MegaCrit.Sts2.Core.Models.Powers.SlothPower))
@@ -1039,7 +1033,8 @@ public static class Entry
                 cue = EnemyKnowledge.Describe(loadedStatus.StartsWith("Audited") ? Catalog.Profile.Build : null,
                     monster.Id.Entry, move.Id, follow?.GetType().Name, follow?.Id,
                     enemy.Powers.Select(x => (x.Id.Entry, x.Amount)), monster.MoveStateMachine?.StateLog.LastOrDefault()?.Id,
-                    approximateStatusRules: Catalog.Profile is { Rules: "1131", Exact: false });
+                    approximateStatusRules: Catalog.Profile is { Rules: "1131", Exact: false },
+                    statusCount: move.Intents.OfType<StatusIntent>().Sum(intent => intent.CardCount));
                 if (monster.GetType() == typeof(MegaCrit.Sts2.Core.Models.Monsters.GremlinMerc) && session is { } rr
                     && BlitzModeRuntime.Active(rr, loadedStatus) && BlitzMode.Encounter(monster.Id.Entry, move.Id) is { } merc)
                     cue = (cue + " " + merc).Trim();

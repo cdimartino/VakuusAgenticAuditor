@@ -17,5 +17,5 @@ SOOT	Soot	clog	-1	It takes a hand slot without a native play effect.	-
 TOXIC	Toxic	end-damage	-2	Playing it exhausts it; left in hand at turn end, it deals blockable damage.	5
 VOID	Void	draw	-2	Drawing it costs energy. Holding it does not charge you again; it is Ethereal.	1
 WASTE_AWAY	Waste Away	chosen	-	Have 1 less maximum energy per turn.	-
-WITHER	Wither	end-damage	-2	Left in hand at turn end, it deals blockable damage. Check this copy’s value.	3
+WITHER	Wither	end-damage	-2	Its damage increases with each fake upgrade.	3
 WOUND	Wound	clog	-1	It takes a hand slot without a native play effect.	-

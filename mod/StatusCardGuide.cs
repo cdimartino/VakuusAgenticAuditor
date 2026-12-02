@@ -21,6 +21,18 @@ internal static class StatusCardGuide
 
     static string PatchCue(string text) => Catalog.Profile.Exact ? text : text + " This rule may differ on this patch.";
 
+    internal static Observation Observe(Card card, bool canPlay, Func<string, int?> readAmount)
+    {
+        // Variable names follow the native turn-end hooks documented in the status audit.
+        string? key = Lookup(card)?.Trigger switch
+        {
+            "end-damage" => "Damage",
+            "end-hp" => "HpLoss",
+            _ => null
+        };
+        return new(card, canPlay, key == null ? null : readAmount(key));
+    }
+
     internal static EndRisk? EndOfTurn(Rule rule, int? liveAmount)
     {
         int? amount = liveAmount ?? rule.Amount;
@@ -57,6 +69,11 @@ internal static class StatusCardGuide
         {
             if (!card.IsStatus) continue;
             var rule = Lookup(card);
+            if (card.Id == "WITHER" && rule != null && liveAmount == null)
+            {
+                unknown.Add($"{card.Name} (live damage unavailable, base {rule.Amount})");
+                continue;
+            }
             if (rule == null || EndOfTurn(rule, liveAmount) is not { } end) { unknown.Add(card.Name); continue; }
             if (rule.Trigger == "chosen") continue;
             damage += end.Damage;

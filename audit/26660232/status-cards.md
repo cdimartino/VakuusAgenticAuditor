@@ -19,6 +19,14 @@ The [decision table](../../mod/catalogs/26660232/status-cards.tsv) includes the 
 
 **Runtime policy.** Twelve ordinary statuses carry bounded draw/hand liabilities if actually offered. The other eight abstain from general reward scoring. Combat checks the entire observed hand including currently unplayable cards. Held end-turn damage and active Disintegration count against Block. Held Beckon bypasses Block. Read per-copy amounts when available and remove a status’s contribution when the line plays it. An unknown Status or active Sloth still suspends quantitative plans. Closest-catalog matching uses these rules with a patch caveat. Drawn Void does not charge energy twice; future Sadness is neither damage nor HP loss. The table does not simulate discard choices, draw order, all powers/relics, future status insertion, or encounter choice utility.
 
+## Live amount keys
+
+The table above records the v0.113.1 base values. The variable names were cross-checked on the installed v0.111.1 arm64 assembly, commit `cc1f9462`, main assembly hash `491555337`, DLL SHA-256 `0dba5816282c6483d9305032acbe1a9be1e5e31b505421834ef7d1e786c19abf`. That assembly is a separate static cross-check of the adapter, not a rerun of the 26660232 pack audit.
+
+- `DamageVar` registers `Damage`. Burn, Infection, Toxic and Wither use that variable in their `OnTurnEndInHand` hooks. `Wither.FakeUpgrade` increases the instance's `Damage.BaseValue` by 3.
+- `HpLossVar` registers `HpLoss`. Beckon's hook uses its `BaseValue` with the unblockable flag.
+- The advisor reads these keys from the held instance. If Wither's live amount is unavailable, it shows the base amount as context and withholds the forecast for that copy.
+
 ## Reproduce offline
 
 1. Follow [the model-inventory recipe](card-coverage.md#repeat-the-checks) to set `native`, `app`, `work` and produce `$work/models.tsv`. Run `python3 tools/audit_card_coverage.py --assembly "$native" --pack "$app/Resources/Slay the Spire 2.pck" --models "$work/models.tsv"`; this also compares all 20 guide titles against the pack.

@@ -19,16 +19,17 @@ internal static class EnemyKnowledge
     internal static bool SpawnsOnDeath(string id) => id == "INFESTED_POWER";
 
     internal static string Describe(string? exactBuild, string monsterId, string? currentMoveId,
-        string? followUpType, string? followUpId, IEnumerable<(string Id, int Amount)> powers, string? lastLoggedMoveId = null, bool approximateStatusRules = false)
+        string? followUpType, string? followUpId, IEnumerable<(string Id, int Amount)> powers, string? lastLoggedMoveId = null, bool approximateStatusRules = false, int statusCount = 0)
     {
         if (string.IsNullOrWhiteSpace(currentMoveId)) return "";
+        string? infection = (monsterId, currentMoveId) is ("PHROG_PARASITE", "INFECT_MOVE") or ("WRIGGLER", "WRIGGLE_MOVE")
+            ? (statusCount > 0 ? $"adds {statusCount} Infection" : "adds Infection") + " to the discard pile, 3 damage each if held at turn end"
+            : null;
         if (exactBuild != Build)
         {
             if (!approximateStatusRules) return "";
-            string? move = (monsterId, currentMoveId) is ("PHROG_PARASITE", "INFECT_MOVE") or ("WRIGGLER", "WRIGGLE_MOVE")
-                ? Moves.Value.GetValueOrDefault((monsterId, currentMoveId)) : null;
             string? death = powers.Any(p => p.Amount > 0 && SpawnsOnDeath(p.Id)) ? PowerCue("INFESTED_POWER", 1).Text : null;
-            string[] cues = new[] { move, death }.OfType<string>().ToArray();
+            string[] cues = new[] { infection, death }.OfType<string>().ToArray();
             return cues.Length == 0 ? "" : string.Join(". ", cues) + ". These rules may differ on this patch.";
         }
         string Label(string id)
@@ -52,7 +53,8 @@ internal static class EnemyKnowledge
         };
         var cue = powers.Where(p => p.Amount > 0).Select(p => PowerCue(p.Id, p.Amount))
             .Where(c => c.Text != null).OrderBy(c => c.Priority).FirstOrDefault().Text;
-        return $"{Move(currentMoveId)}; {next}" + (cue == null ? "" : $". {cue}");
+        string current = infection == null ? Move(currentMoveId) : $"{Label(currentMoveId)} ({infection})";
+        return $"{current}; {next}" + (cue == null ? "" : $". {cue}");
     }
 
     // One actionable visible power; prioritize effects that can invalidate the apparent kill.

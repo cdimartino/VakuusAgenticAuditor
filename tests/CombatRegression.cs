@@ -105,10 +105,17 @@ internal static class CombatRegression
         var win = TurnCoach.Plan([strike], [new("Target", 5, 5)], 1, 0, 0, 0, 4, heldStatus: new(5, 6));
         check(win.EnemiesLeft == 0 && win.Incoming == 0 && win.HpCost == 0,
             "winning before turn end clears held status risk");
-        Foe prism = new("Infested Prism", 5, 0, SpawnsOnDeath: true);
-        var spawn = TurnCoach.Plan([strike, guard], [prism], 1, 0, 0, 0, 12, heldStatus: new(Damage: 3));
+        var slimed = Catalog.Get("SLIMED", "Slimed", 1, false, false);
+        var slimedEffect = CardPlayEffects.Resolve(Catalog.Effect(slimed.Id), key => key == "Cards" ? 1 : 0, 1, 0, 10, 0);
+        var slimedLine = TurnCoach.Plan([new(slimed.Name, slimed.Cost, 0, 0, 0, [-1], Pivot: slimedEffect.Boundary,
+            DrawBoundary: slimedEffect.DrawBoundary, FutureReason: slimedEffect.Reason, FutureFit: slimedEffect.Fit)],
+            [new("Target", 30, 0)], 1, 0, 0, 0, 20);
+        check(slimed.CombatKnown && slimedEffect.DrawBoundary && slimedLine is { Recheck: true, Steps.Count: 1 },
+            "Slimed's native draw profile can plan the play and recheck the drawn card");
+        Foe phrog = new("Phrog Parasite", 5, 0, SpawnsOnDeath: true);
+        var spawn = TurnCoach.Plan([strike, guard], [phrog], 1, 0, 0, 0, 12, heldStatus: new(Damage: 3));
         check(spawn.RecheckSpawn && spawn.Steps.Count == 1 && spawn.Incoming == 3
-            && CombatGuidance.Risk(spawn, [prism], 12, true).Contains("Wrigglers"),
+            && CombatGuidance.Risk(spawn, [phrog], 12, true).Contains("Wrigglers"),
             "an Infested kill stops the line for fresh intents and keeps held risk");
         foreach (string effect in new[] { "uncertain-draw", "hand-upgrade", "exhaust-choice" })
         {
@@ -127,6 +134,13 @@ internal static class CombatRegression
         CombatBottle blood = new("BLOOD_POTION", "Blood Potion", 0, [true]);
         check(PotionCoach.Use([blood], [new("Target", 30, 5)], [], beckon, 6, false, context with { MissingHp = 40 })
             ?.Contains("Blood Potion") == true, "direct status HP loss informs healing potion advice");
+        Foe attackingPhrog = phrog with { Intent = 8 };
+        var beforeSpawn = TurnCoach.Plan([], [attackingPhrog], 0, 0, 0, 0, 30);
+        CombatBottle fire = new("FIRE_POTION", "Fire Potion", 10, [true]);
+        CombatBottle foul = new("FOUL_POTION", "Foul Potion", 10, [true]);
+        check(PotionCoach.Use([fire], [attackingPhrog], [], beforeSpawn, 30, true)?.Contains("after the Wrigglers appear") == true
+            && PotionCoach.Use([foul], [attackingPhrog], [], beforeSpawn, 30, true, context) == null,
+            "potions do not promise victory from killing an Infested Phrog");
         CombatBottle regen = new("REGEN_POTION", "Regen Potion", 0, [true]);
         var regenHint = PotionCoach.Use([regen], [new("Normal", 100, 12)], [], new([], 12, 1, 0), 30, false, context);
         check(regenHint?.Contains("not immediate block") == true, "dangerous normal fight suggests early delayed Regen");
