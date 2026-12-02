@@ -27,8 +27,13 @@ with ZipFile(f"dist/{name}.zip") as release:
         if release.read(path) != (Path("dist") / path).read_bytes():
             raise SystemExit("Staged Workshop payload differs from release")
 with ZipFile("dist/WorkshopWorkspace.zip") as workspace:
-    if json.loads(workspace.read("workshop.json"))["visibility"] != "private":
-        raise SystemExit("Distribution template must default to private")
+    config = json.loads(workspace.read("workshop.json"))
+    if "visibility" in config:
+        raise SystemExit(
+            "Workspace template must omit visibility because ModUploader applies it to the live listing"
+        )
+    if not config["changeNote"].startswith(manifest["version"] + "\n- "):
+        raise SystemExit("Workshop change note must start with the manifest version and a bullet")
     for img in ("image.png", "previews/event.jpg", "previews/potion-rewards.jpg"):
         if not 0 < workspace.getinfo(img).file_size < 1_000_000:
             raise SystemExit("Workshop preview exceeds uploader limits")

@@ -2,7 +2,7 @@
 
 Ever hover over three cards and wish someone would make a case for **Skip**? Vakuu looks at the deck you actually have and offers a second opinion. In a fight, ask for a sequence from your current hand. At a fork, see what the next few rooms offer. You always make the play.
 
-**[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842451639)** · **[Download the mod](https://github.com/cdimartino/VakuusAgenticAuditor/releases/latest/download/VakuusAgenticAuditor.zip)** · [Release notes](https://github.com/cdimartino/VakuusAgenticAuditor/releases) · [Report a confusing suggestion](https://github.com/cdimartino/VakuusAgenticAuditor/issues/new)
+**[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842451639)** · **[Download the mod](https://github.com/cdimartino/VakuusAgenticAuditor/releases/latest/download/VakuusAgenticAuditor.zip)** · [Release notes](https://github.com/cdimartino/VakuusAgenticAuditor/releases) · [Report a bug](https://github.com/cdimartino/VakuusAgenticAuditor/issues/new)
 
 For **solo runs on Slay the Spire 2 public v0.111.1 and public-beta v0.113.1 and v0.114.0**. Works offline, from the first floor. No relic, API key, BaseLib or other mod required.
 
@@ -76,7 +76,7 @@ Files stay on your computer under `user://mod_configs/VakuusAgenticAuditor/runs/
 
 ## Troubleshooting
 
-- **I don’t see the mod in Steam.** The ZIP is a local installation. Look in the **game’s Mods list**, not Steam’s Subscribed Items. A Workshop listing has not been published.
+- **I don’t see the mod.** If you subscribed on Steam Workshop, restart the game and look in the game’s **Mods** list. If you installed the ZIP, look in the same list. Use one installation method and remove the extra copy if you used both.
 - **Nothing appeared.** Try **V** at a card reward. Check mute, the advice category, and Guidance under Settings. On demand waits for you; **Only show clear leads** filters close automatic picks.
 - **That recommendation looks wrong.** This is a heuristic coach, not a perfect solver. A screenshot of the hand/options, enemy intents, and the game and mod versions makes an excellent [issue](https://github.com/cdimartino/VakuusAgenticAuditor/issues/new). The [coverage audit](audit/README.md) lists the limits.
 - **How do I update or remove it?** Quit STS2 and run the new installer, or replace the same mod folder. To uninstall, remove only `mods/VakuusAgenticAuditor`. Player preferences stay under `user://mod_configs/VakuusAgenticAuditor/`.
