@@ -8,12 +8,12 @@ internal static class CardPlayEffects
         bool DrawBoundary = false, double Fit = 0, string? Reason = null);
 
     internal static bool OwnsDraw(string? effect) => effect is
-        "draw-cards" or "draw-calculated" or "draw-fill" or "draw-discard" or "draw-stretch";
+        "draw-cards" or "draw-calculated" or "draw-fill" or "draw-discard" or "draw-stretch" or "draw-sadness";
 
     // handRoom is space AFTER playing this card. drawAvailable includes the
     // reshufflable discard, or zero when drawing is blocked. Unknown vars = 0.
     internal static Result Resolve(string? effect, Func<string, int> preview,
-        int drawAvailable, int discardAvailable, int handRoom, int orbCount, bool debuffUnblocked = false)
+        int drawAvailable, int discardAvailable, int handRoom, int orbCount, bool debuffUnblocked = false, int sadness = 0)
     {
         int room = Math.Clamp(handRoom, 0, 10);
         int Get(string key) => Math.Max(0, preview(key));
@@ -22,11 +22,21 @@ internal static class CardPlayEffects
 
         if (OwnsDraw(effect))
         {
-            int requested = effect switch { "draw-fill" => room, "draw-calculated" => Get("CalculatedCards"), _ => Get("Cards") };
+            if (effect == "draw-sadness" && sadness == 0) return default;
+            int requested = effect switch
+            {
+                "draw-fill" => room,
+                "draw-calculated" => Get("CalculatedCards"),
+                "draw-sadness" => sadness,
+                _ => Get("Cards")
+            };
+            if (effect == "draw-sadness") room = Math.Min(10, room + sadness);
             int drawn = Math.Min(room, Math.Min(Math.Max(0, drawAvailable), requested));
             int stretch = effect == "draw-stretch" ? Get("StretchPower") : 0;
             if (drawn == 0)
             {
+                if (effect == "draw-sadness")
+                    return Option(sadness, "Exhaust the Sadness in hand, then recheck.", .5);
                 if (effect == "draw-discard" && room < 10)
                     return new(Boundary: true, Reason: "A discard can still change the hand even when no card is drawn.");
                 return Option(stretch, "Recheck the next block preview after gaining Stretch.");
@@ -38,6 +48,8 @@ internal static class CardPlayEffects
 
         return effect switch
         {
+            "hand-choice" => new(Boundary: true, Reason: "Recheck after resolving the card choice."),
+            "transform-sadness" => Option(sadness > 0 ? 1 : 0, "Recheck the hand after transforming a Sadness."),
             "flat-guard" => new(Guard: Get("Block")),
             "calculated-guard" => new(Guard: Get("CalculatedBlock")),
             "create-one" or "create-cards" or "create-fill" =>

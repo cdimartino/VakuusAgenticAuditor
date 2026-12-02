@@ -6,5 +6,13 @@
     "commit": "d09d48e5",
     "assemblyHash": -1414792094,
     "rules": "1131"
+  },
+  {
+    "build": "26909018",
+    "channel": "public-beta",
+    "version": "v0.114.0",
+    "commit": "a7b9a9c0",
+    "assemblyHash": 539816144,
+    "rules": "1140"
   }
 ]

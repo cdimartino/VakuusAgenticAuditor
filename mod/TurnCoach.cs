@@ -2,24 +2,31 @@ namespace Auditor;
 
 internal readonly record struct Status(int Weak, int Vulnerable, int Artifact);
 internal record Foe(string Name, int Life, int Intent, Status Status = default, int Strength = 0, bool Illusion = false,
-    int? DamageCap = null, int Block = 0, bool SpawnsOnDeath = false);
+    int? DamageCap = null, int Block = 0, bool SpawnsOnDeath = false, bool CapAfterBlock = false);
 // Damage is a per-enemy, per-hit preview; -1 means this enemy isn't a legal target.
 internal record Play(string Name, int Energy, int Stars, int Arrows, int Guard, int[] Damage,
     bool Area = false, bool Pivot = false, bool Setup = false, bool Ex = false, bool Sx = false,
-    int Weak = 0, int Vulnerable = 0, int Sadness = 0, bool Converts = false, bool Skill = false,
+    int Weak = 0, int Vulnerable = 0, int Sadness = 0, int Converts = 0, bool Skill = false,
     string HitsFrom = "", bool Attack = false, int HpLoss = 0, bool BlockDamage = false,
     double[]? BlockMultipliers = null, string Instance = "", int Hits = 1, double FutureFit = 0, string? FutureReason = null, bool DrawBoundary = false,
     int EnemyHpLoss = 0, bool OstyAttack = false, bool FreeAfterOsty = false, StatusCardGuide.EndRisk ClearsStatus = default);
 internal record Step(int Card, int Target);
 internal record TurnLine(List<Step> Steps, int Incoming, int EnemiesLeft, double Score, int Joy = 0, int[]? Remaining = null,
-    int RawIntent = 0, int ExpectedBlock = 0, int RemovedIntent = 0, int WeakReduction = 0, int HpCost = 0, bool Recheck = false, string? SetupReason = null, StatusCardGuide.EndRisk HeldStatus = default, bool RecheckSpawn = false);
+    int RawIntent = 0, int ExpectedBlock = 0, int RemovedIntent = 0, int WeakReduction = 0, int HpCost = 0, bool Recheck = false, string? SetupReason = null, StatusCardGuide.EndRisk HeldStatus = default, bool RecheckSpawn = false, int[]? RemainingBlock = null);
 
 internal static class TurnCoach
 {
-    // HARD_TO_KILL_POWER caps each damage event, after modifiers. Counter
-    // stacks change the cap; hits do not consume it. Null means no observed cap.
-    internal static int TargetDamage(Foe foe, int perHit, int hits = 1) =>
-        Math.Min(Math.Max(0, perHit), foe.DamageCap is int cap ? Math.Max(0, cap) : int.MaxValue) * Math.Max(0, hits);
+    // Hard to Kill caps each hit. Newer rules apply the cap only to HP loss.
+    internal static int TargetDamage(Foe foe, int perHit, int hits = 1, int? block = null)
+    {
+        if (perHit <= 0 || hits <= 0) return 0;
+        if (foe.DamageCap is not int cap) return perHit * hits;
+        cap = Math.Max(0, cap);
+        if (!foe.CapAfterBlock) return Math.Min(perHit, cap) * hits;
+        int blocked = Math.Min(block ?? foe.Block, perHit * hits);
+        int unblocked = perHit * hits - blocked;
+        return blocked + unblocked / perHit * Math.Min(perHit, cap) + Math.Min(unblocked % perHit, cap);
+    }
 
     // Bounded beam search. Stop at draws/setup plays: the hand or costs may change.
     record State(int Energy, int Stars, int Arrows, int Block, int[] Life, ulong Used, TurnLine Line,
@@ -73,14 +80,14 @@ internal static class TurnCoach
                                     : Math.Max(0, c.Damage[j]);
                                 if (!c.BlockDamage && newVulnerable) hit = hit * 3 / 2;
                                 int repeats = c.HitsFrom switch { "attacks" => s.Attacks, "skills" => s.Skills, _ => 1 };
-                                int damage = TargetDamage(foes[j], hit, c.Hits * repeats);
+                                int damage = TargetDamage(foes[j], hit, c.Hits * repeats, enemyBlock[j]);
                                 life[j] = Math.Max(0, life[j] - damage);
                                 enemyBlock[j] = Math.Max(0, enemyBlock[j] - damage);
                                 // Life includes starting Block. Direct HP loss bypasses it,
                                 // and is not attack damage (Weak/Vulnerable do not multiply it).
                                 if (c.EnemyHpLoss > 0)
                                 {
-                                    int enemyLoss = TargetDamage(foes[j], c.EnemyHpLoss);
+                                    int enemyLoss = TargetDamage(foes[j], c.EnemyHpLoss, block: 0);
                                     life[j] = enemyLoss >= Math.Max(0, life[j] - enemyBlock[j])
                                         ? 0 : life[j] - enemyLoss;
                                 }
@@ -100,8 +107,8 @@ internal static class TurnCoach
                             else spawns |= foes[j].SpawnsOnDeath;
                         }
                         int added = Math.Min(c.Sadness, Math.Max(0, 10 - (handSize - depth - 1 + s.Created)));
-                        bool convert = c.Converts && s.Sadness > 0;
-                        int sad = s.Sadness + added - (convert ? 1 : 0), joy = s.Line.Joy + (convert ? 1 : 0);
+                        int converted = Math.Min(c.Converts, s.Sadness);
+                        int sad = s.Sadness + added - converted, joy = s.Line.Joy + converted;
                         int b = s.Block + c.Guard + added * creationBlock;
                         bool fightOver = alive == 0 && !spawns;
                         var stillHeld = fightOver ? default : new StatusCardGuide.EndRisk(
@@ -145,15 +152,15 @@ internal static class TurnCoach
                         // Prefer unlocking a draw earlier when the projected outcome
                         // ties: seeing another card before committing energy has value.
                         if (joy > 0 && alive > 0) score += .01 * (hand.Length - (s.Line.Joy == 0 ? depth :
-                            s.Line.Steps.FindIndex(step => hand[step.Card].Converts)));
+                            s.Line.Steps.FindIndex(step => hand[step.Card].Converts > 0)));
                         int removed = Enumerable.Range(0, life.Length).Where(j => life[j] == 0).Sum(j => foes[j].Intent);
                         var line = new TurnLine([.. s.Line.Steps, new(i, targeted ? t : -1)], gap, alive, score, joy, life,
                             rawIntent, b, removed, rawIntent - removed - threat, paid + stillHeld.Hp,
-                            c.Pivot || convert || spawns, setupReason, stillHeld, RecheckSpawn: spawns);
+                            c.Pivot || converted > 0 || spawns, setupReason, stillHeld, RecheckSpawn: spawns, RemainingBlock: enemyBlock);
                         bool survives = fightOver || loss < hp;
                         bool bestSurvives = (best.EnemiesLeft == 0 && !best.RecheckSpawn) || best.Incoming + best.HpCost < hp;
                         if (survives && !bestSurvives || survives == bestSurvives && score > best.Score) best = line;
-                        if (alive > 0 && !c.Pivot && !convert && !spawns) next.Add(new(c.Ex ? 0 : s.Energy - cost, c.Sx ? 0 : s.Stars - c.Stars, s.Arrows - c.Arrows, b, life, s.Used | bit, line,
+                        if (alive > 0 && !c.Pivot && converted == 0 && !spawns) next.Add(new(c.Ex ? 0 : s.Energy - cost, c.Sx ? 0 : s.Stars - c.Stars, s.Arrows - c.Arrows, b, life, s.Used | bit, line,
                              status, sad, s.Created + added, s.Attacks + (c.Attack ? 1 : 0), s.Skills + (c.Skill ? 1 : 0), paid, economy, enemyBlock, s.OstyAttacked || c.OstyAttack));
                     }
                 }

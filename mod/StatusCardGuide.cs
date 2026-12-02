@@ -5,17 +5,17 @@ internal static class StatusCardGuide
     internal sealed record Rule(string Trigger, int? Reward, string Cue, int? Amount);
     internal readonly record struct EndRisk(int Damage = 0, int Hp = 0);
     internal readonly record struct Observation(Card Card, bool CanPlay, int? LiveAmount = null);
-    static readonly Lazy<Dictionary<string, Rule>> rules = new(() =>
+    static readonly Func<string, Dictionary<string, Rule>> rules = CatalogProfile.ByBuild(build =>
     {
-        using var reader = new StreamReader(CatalogProfile.Open("26660232/status-cards.tsv"));
+        using var reader = new StreamReader(CatalogProfile.Open($"{build}/status-cards.tsv"));
         return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1)
             .Select(line => line.TrimEnd('\r').Split('\t')).ToDictionary(a => a[0],
                 a => new Rule(a[2], a[3] == "-" ? null : int.Parse(a[3]), a[4], a[5] == "-" ? null : int.Parse(a[5])));
     });
     internal static Rule? Lookup(Card c)
     {
-        if (!c.IsStatus || c.ForeignModel || Catalog.Profile is not { Rules: "1131" }
-            || !rules.Value.TryGetValue(c.Id, out var rule)) return null;
+        if (!c.IsStatus || c.ForeignModel || Catalog.Profile is not { } profile || (!profile.Exact && profile.Rules != "1131")
+            || !rules(profile.Build).TryGetValue(c.Id, out var rule)) return null;
         return Catalog.Profile.Exact ? rule : rule with { Cue = PatchCue(rule.Cue) };
     }
 
@@ -71,7 +71,8 @@ internal static class StatusCardGuide
             var rule = Lookup(card);
             if (card.Id == "WITHER" && rule != null && liveAmount == null)
             {
-                unknown.Add($"{card.Name} (live damage unavailable, base {rule.Amount})");
+                unknown.Add(rule.Amount is int baseAmount
+                    ? $"{card.Name} (live damage unavailable, base {baseAmount})" : $"{card.Name} (live damage unavailable)");
                 continue;
             }
             if (rule == null || EndOfTurn(rule, liveAmount) is not { } end) { unknown.Add(card.Name); continue; }
@@ -98,16 +99,18 @@ internal static class StatusCardGuide
     internal static string? GeneratorCue(Card c, Deck deck) => GeneratorCue(c, deck.Cards);
     internal static string? GeneratorCue(Card c, Card[] cards)
     {
-        if (c.ForeignModel || Catalog.Profile is not { Rules: "1131" }) return null;
+        if (c.ForeignModel || Catalog.Profile is not { } profile || (!profile.Exact && profile.Rules != "1131")) return null;
         string? effect = c.Id switch
         {
             "JEST" => "Jest adds one retained Sadness after blocking.",
             "MOURNING_BLOW" => "Mourning Blow becomes Sadness and normally returns to hand.",
-            "SORROWFUL_STRIKE" => "Sorrowful Strike adds two retained Sadness after attacking.",
+            "SORROWFUL_STRIKE" => Catalog.Profile.Rules == "1140"
+                ? "Sorrowful Strike adds one retained Sadness after attacking."
+                : "Sorrowful Strike adds two retained Sadness after attacking.",
             _ => null
         };
         if (effect == null) return null;
-        var payoff = cards.FirstOrDefault(x => !x.ForeignModel && x.Id is ("PUNCH_OF_JOY" or "ECSTASY" or "GROWTH" or "COMPACT" or "FLAK_CANNON"));
+        var payoff = cards.FirstOrDefault(x => !x.ForeignModel && x.Id is ("PUNCH_OF_JOY" or "ECSTASY" or "GROWTH" or "COMPACT" or "FLAK_CANNON" or "OPTIMISM"));
         if (payoff != null) return PatchCue(effect + (payoff.Id is "PUNCH_OF_JOY" or "ECSTASY"
             ? $" {payoff.Name} can turn it into Joy." : $" {payoff.Name} can clear it."));
         if (cards.FirstOrDefault(x => !x.ForeignModel && x.Id == "ALL_IS_WELL") is { } block)

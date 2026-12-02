@@ -1,4 +1,14 @@
-# Compendium audit — STS2 public beta v0.113.1, Auditor 0.1.14
+# Compendium audit
+
+| Steam public-beta build | Release | Evidence |
+|---|---|---|
+| `26660232` | v0.113.1 | [Card accounting](26660232/card-coverage.md), [encounter accounting](26660232/encounter-coverage.md) |
+| `26909018` | v0.114.0 | [Card accounting](26909018/card-coverage.md), [assembly and mechanics changes](26909018/card-changes.md), [encounter ledger](26909018/encounter-coverage.tsv), [inventory](26909018/inventory.tsv) |
+
+The build-specific ledgers record static identity and coaching evidence. Live-game smoke checks are a separate release step.
+
+## Original compendium baseline for build 26660232
+
 
 **Content identification is complete for the four published wiki lists. Mechanical coaching is partial.** There is no basis for certifying optimal play for every card, enemy, relic or event. The inventory distinguishes an item the mod can identify from an effect it can reason about.
 

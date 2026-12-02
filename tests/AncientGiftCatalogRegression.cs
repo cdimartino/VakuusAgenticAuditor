@@ -4,7 +4,7 @@ internal static class AncientGiftCatalogRegression
 {
     internal static void Run(Action<bool, string> check)
     {
-        using var inventory = new StreamReader(CatalogProfile.Open("26660232/encounter-coverage.tsv"));
+        using var inventory = new StreamReader(CatalogProfile.Open($"{Catalog.Profile.Build}/encounter-coverage.tsv"));
         var gifts = inventory.ReadToEnd().Split('\n').Select(l => l.Split('\t')).Where(row => row[0] == "ancient_relic")
             .Select(row => row[1].Split(".pages.INITIAL.options.")).ToArray();
         var deck = new Deck([], 50, 70, 1, false, []);

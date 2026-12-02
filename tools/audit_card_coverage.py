@@ -14,10 +14,10 @@ from pathlib import Path
 from catalog import english_cards, providers
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = "26660232"
-AUDIT = ROOT / "audit" / BUILD
-CAT = ROOT / "mod/catalogs" / BUILD
-LEDGER = AUDIT / "card-coverage.tsv"
+ASSEMBLY_SHAS = {
+    "26660232": "a671e9efb86a7b80405133105665867b053c787670d475b4347cf5ccc15cb5fb",
+    "26909018": "ae309f852fb69204a59c04b7b5af63acc839829c65c1349777621ce616e65310",
+}
 # Independent managed CardModel inheritance scan (documented in card-coverage.md).
 TEXT_ONLY = set(
     """CHRYSALIS DESPAIR FLAME_IN_THE_DARK GHOST_EATER GOOD_INSTINCTS IMMORTALITY
@@ -25,13 +25,6 @@ IMPALE OFF_BY_ONE PAELS_STRIKE PITY QUICK_SLASH RESERVES SHARP_EDGE SPIKED STAR_
 SWIFT_STRIKE TEZCATARAS_MIGHT TRAINING_STRIKE VETERAN VISIONS_OF_GRANDEUR WARP_SPACE""".split()
 )
 MODEL_ONLY = {"MOCK_TURN_END_IN_HAND_RECORDER_CARD"}
-STATUS_GUIDE = CAT / "status-cards.tsv"
-with STATUS_GUIDE.open() as stream:
-    STATUS_ROWS = list(csv.DictReader(stream, delimiter="\t"))
-STATUSES = {r["id"] for r in STATUS_ROWS}
-STATUS_REWARDS = {r["id"] for r in STATUS_ROWS if r["reward"] != "-"}
-if len(STATUS_ROWS) != len(STATUSES) or len(STATUSES) != 20:
-    raise ValueError("expected 20 distinct native Status model IDs")
 FIELDS = (
     "id source indexed_gives indexed_needs base_immediate upgraded_immediate needs effect "
     "base_reward upgraded_reward evidence deferred_gives setup_only"
@@ -177,6 +170,21 @@ def equal_ids(label, expected, actual):
         )
 
 
+def audited_builds(pack=None):
+    profiles = json.loads((ROOT / "mod/catalogs/index.json").read_text())
+    if pack is not None:
+        release = json.loads((pack.parent / "release_info.json").read_text())
+        profiles = [
+            p
+            for p in profiles
+            if (p["version"], p["commit"], p["assemblyHash"])
+            == (release["version"], release["commit"], release["main_assembly_hash"])
+        ]
+        if len(profiles) != 1:
+            raise ValueError("Pack release must identify one audited Steam build")
+    return [p["build"] for p in profiles]
+
+
 def upgraded_text(text, up):
     """Resolve only IfUpgraded:show alternatives; their branches can contain nested variables."""
     prefix = "{ifupgraded:show:"
@@ -226,9 +234,9 @@ def direct_roles(card, text, up):
     return tags | EXTRA_GIVES.get(card, set())
 
 
-def policy(card, gives, needs):
-    if card in STATUSES:
-        return "typed-status" if card in STATUS_REWARDS else "abstain"
+def policy(card, gives, needs, statuses):
+    if card in statuses:
+        return "typed-status" if statuses[card] != "-" else "abstain"
     if card in {"UNDEATH", "TRANSFIGURE", "OBLIVION"}:
         return "bespoke-reward"
     if card in CURSES:
@@ -236,14 +244,7 @@ def policy(card, gives, needs):
     return "role-fit" if gives or needs else "abstain"
 
 
-def native_data(pack):
-    release = json.loads((pack.parent / "release_info.json").read_text())
-    if (release["version"], release["commit"], release["main_assembly_hash"]) != (
-        "v0.113.1",
-        "d09d48e5",
-        -1414792094,
-    ):
-        raise ValueError("wrong installed release")
+def native_data(pack, fingerprints):
     data = english_cards(pack)
     records = {}
     for key, value in data.items():
@@ -253,12 +254,12 @@ def native_data(pack):
         k: hashlib.sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()
         for k, v in records.items()
     }
-    if hashes != json.loads((AUDIT / "card-text-hashes.json").read_text()):
+    if hashes != fingerprints:
         raise ValueError("installed card fingerprints differ")
     return records
 
 
-def generate(ids, roles, effects, records):
+def generate(build, ids, roles, effects, records, statuses, deferred_roles):
     rows = []
     for card in sorted(ids | MODEL_ONLY):
         src = (
@@ -278,6 +279,21 @@ def generate(ids, roles, effects, records):
             and card != "DEPRECATED_CARD"
         ):
             base, up = (direct_roles(card, text, flag) for flag in (False, True))
+            if build == "26909018" and card in {
+                "TWIN_SHOT",
+                "MY_SHINIES",
+                "MELODIC_SHOT",
+            }:
+                base.add("multiple hits")
+                up.add("multiple hits")
+            if card == "OPTIMISM":
+                # Current-turn draw/exhaust depends on actual Sadness in hand.
+                base.difference_update({"draw", "exhaust"})
+                up.difference_update({"draw", "exhaust"})
+            if build == "26909018" and card == "NAIL":
+                # Combat checks the target's Impale before previewing these effects.
+                base.update({"hit", "weak", "vulnerable"})
+                up.update({"hit", "weak", "vulnerable"})
             if effect in {"create-one", "create-cards", "create-fill"}:
                 base.add("card creation")
                 up.add("card creation")
@@ -298,7 +314,7 @@ def generate(ids, roles, effects, records):
         def csv_tags(tags):
             return ",".join(sorted(tags))
 
-        deferred = DEFERRED.get(card, "")
+        deferred = deferred_roles.get(card, "")
         rows.append(
             [
                 card,
@@ -309,8 +325,8 @@ def generate(ids, roles, effects, records):
                 csv_tags(up),
                 csv_tags(needs),
                 effect,
-                policy(card, base or deferred, needs),
-                policy(card, up or deferred, needs),
+                policy(card, base or deferred, needs, statuses),
+                policy(card, up or deferred, needs, statuses),
                 ",".join(notes) or "-",
                 deferred,
                 "yes" if card in SETUP_ONLY else "no",
@@ -319,32 +335,26 @@ def generate(ids, roles, effects, records):
     return rows
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pack", type=Path)
-    parser.add_argument(
-        "--assembly",
-        type=Path,
-        help="verify the exact managed artifact used for action profiles",
-    )
-    parser.add_argument(
-        "--models",
-        type=Path,
-        help="TSV from card-coverage-models.cs; validate native and installed-mod inventory",
-    )
-    parser.add_argument("--write", action="store_true")
-    args = parser.parse_args()
+def check(build, args):
+    audit = ROOT / "audit" / build
+    cat = ROOT / "mod/catalogs" / build
+    ledger = audit / "card-coverage.tsv"
+    # Wah Ki returns a discard to the draw pile on 26909018.
+    deferred_roles = {**DEFERRED, "WAH_KI": ""} if build == "26909018" else DEFERRED
+    with (cat / "status-cards.tsv").open() as stream:
+        status_rows = list(csv.DictReader(stream, delimiter="\t"))
+    statuses = {row["id"]: row["reward"] for row in status_rows}
+    if len(status_rows) != len(statuses) or len(statuses) != 20:
+        raise ValueError("expected 20 distinct native Status model IDs")
     if args.assembly:
         with args.assembly.open("rb") as stream:
             digest = hashlib.sha256()
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
-        if (
-            digest.hexdigest()
-            != "a671e9efb86a7b80405133105665867b053c787670d475b4347cf5ccc15cb5fb"
-        ):
+        if digest.hexdigest() != ASSEMBLY_SHAS.get(build):
             raise ValueError("managed action profiles require the audited assembly")
-    ids = set(json.loads((AUDIT / "card-text-hashes.json").read_text()))
+    fingerprints = json.loads((audit / "card-text-hashes.json").read_text())
+    ids = set(fingerprints)
     if args.models:
         expected_models = ids - TEXT_ONLY | MODEL_ONLY
         normalized = {key.replace("_", ""): key for key in expected_models}
@@ -359,23 +369,21 @@ def main():
                 raise ValueError(f"ambiguous model ID: {card}")
             found.add(card)
         equal_ids("concrete managed models", expected_models, found)
-    roles = table(CAT / "roles.tsv", 3)
-    effects = table(CAT / "effects.tsv", 2)
+    roles = table(cat / "roles.tsv", 3)
+    effects = table(cat / "effects.tsv", 2)
     equal_ids("roles vs pack fingerprints", ids, set(roles))
     equal_ids("unaccounted bespoke effects", set(), set(effects) - ids)
-    if args.write and not args.pack:
-        parser.error("--write requires --pack")
     if args.pack:
-        records = native_data(args.pack)
-        if any(records[r["id"]]["title"] != r["title"] for r in STATUS_ROWS):
+        records = native_data(args.pack, fingerprints)
+        if any(records[r["id"]]["title"] != r["title"] for r in status_rows):
             raise ValueError("status guide title differs from installed pack")
-        rows = generate(ids, roles, effects, records)
+        rows = generate(build, ids, roles, effects, records, statuses, deferred_roles)
         expected = "\n".join("\t".join(row) for row in [FIELDS, *rows]) + "\n"
         if args.write:
-            LEDGER.write_text(expected)
-        elif LEDGER.read_text() != expected:
+            ledger.write_text(expected)
+        elif ledger.read_text() != expected:
             raise ValueError("installed pack classifications differ from card ledger")
-    rows = table(LEDGER, len(FIELDS))
+    rows = table(ledger, len(FIELDS))
     if rows.pop("id", None) != FIELDS[1:]:
         raise ValueError("unexpected ledger header")
     equal_ids("ledger vs native union", ids | MODEL_ONLY, set(rows))
@@ -395,9 +403,9 @@ def main():
             src != source
             or [gives, wants] != roles.get(card, ["", ""])
             or effect != effects.get(card, [""])[0]
-            or bp != policy(card, base or deferred, needs)
-            or upolicy != policy(card, up or deferred, needs)
-            or deferred != DEFERRED.get(card, "")
+            or bp != policy(card, base or deferred, needs, statuses)
+            or upolicy != policy(card, up or deferred, needs, statuses)
+            or deferred != deferred_roles.get(card, "")
             or setup != ("yes" if card in SETUP_ONLY else "no")
             or (source != "model+text" and any((base, up, needs, effect)))
         ):
@@ -405,10 +413,35 @@ def main():
         counts[bp] += 1
         paths[combat_path(base, needs, effect, deferred, setup)] += 1
     print(
-        f"Cards: {len(rows)} accounted ({len(ids)} localized, {len(rows) - len(TEXT_ONLY)} concrete models); "
+        f"Build {build}: {len(rows)} cards accounted ({len(ids)} localized, {len(rows) - len(TEXT_ONLY)} concrete models); "
         f"base reward policies: {dict(sorted(counts.items()))}; "
         f"base combat evidence: {dict(sorted(paths.items()))}."
     )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pack", type=Path)
+    parser.add_argument(
+        "--assembly",
+        type=Path,
+        help="verify the exact managed artifact used for action profiles",
+    )
+    parser.add_argument(
+        "--models",
+        type=Path,
+        help="TSV from card-coverage-models.cs; validate native and installed-mod inventory",
+    )
+    parser.add_argument("--write", action="store_true")
+    args = parser.parse_args()
+    if args.write and not args.pack:
+        parser.error("--write requires --pack")
+    builds = audited_builds(args.pack)
+    if not args.pack and (args.assembly or args.models):
+        # Keep assembly- and model-only invocations usable for the original audit.
+        builds = ["26660232"]
+    for build in builds:
+        check(build, args)
 
 
 if __name__ == "__main__":

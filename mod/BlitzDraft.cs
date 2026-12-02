@@ -67,7 +67,7 @@ internal static class BlitzDraft
     // models access, not an extra copy or a guaranteed same-hand combo.
     internal static double Assess(Card card, Deck context)
     {
-        if (Catalog.Profile.Build != "26660232" || card.ForeignModel || card.Id != "LOCKED_IN")
+        if (!Catalog.Profile.ReviewedAdapters || card.ForeignModel || card.Id != "LOCKED_IN")
             return Coach.Assess(card, context).Score;
         if (card.NativeShoot == null || context.Cards.Any(c => c.NativeShoot == null)) return double.NaN;
         var targets = context.Cards.Where(c => c.NativeShoot == true).ToArray();

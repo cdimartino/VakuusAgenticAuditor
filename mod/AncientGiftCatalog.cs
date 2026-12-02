@@ -4,9 +4,9 @@ internal static class AncientGiftCatalog
 {
     internal sealed record Offer(string Id, string Title);
     sealed record Gift(string Fit, string Cue);
-    static readonly Lazy<Dictionary<(string Owner, string Id), Gift>> Gifts = new(() =>
+    static readonly Func<string, Dictionary<(string Owner, string Id), Gift>> gifts = CatalogProfile.ByBuild(build =>
     {
-        using var reader = new StreamReader(CatalogProfile.Open("26660232/ancient-gifts.tsv"));
+        using var reader = new StreamReader(CatalogProfile.Open($"{build}/ancient-gifts.tsv"));
         var entries = new Dictionary<(string, string), Gift>();
         while (reader.ReadLine() is { } line)
         {
@@ -16,7 +16,7 @@ internal static class AncientGiftCatalog
         return entries;
     });
 
-    internal static bool HasPool(string owner) => Gifts.Value.Keys.Any(k => k.Owner == owner);
+    internal static bool HasPool(string owner) => Catalog.Profile is { Exact: true } profile && gifts(profile.Build).Keys.Any(k => k.Owner == owner);
 
     // These are sequential mode actions, not alternatives to the normal relic roll.
     internal static string? Opening(string owner, string key) => owner == "NEOW" ? key switch
@@ -54,7 +54,7 @@ internal static class AncientGiftCatalog
     internal static string? Compare(string owner, Offer[] options, Deck deck, int upgrades, int gold, int slots, int empty, bool pick, string? tomeTitle = null)
     {
         if (options.Length == 0 || !HasPool(owner)) return null;
-        var known = options.Select(o => (o, g: Gifts.Value.GetValueOrDefault((owner, o.Id))))
+        var known = options.Select(o => (o, g: gifts(Catalog.Profile.Build).GetValueOrDefault((owner, o.Id))))
             .Where(x => x.g != null).Select(x => (x.o, g: x.g!, fits: Blocked(x.o.Id) == null && Fits(x.g!.Fit, deck, upgrades, gold, slots, empty)))
             .OrderByDescending(x => x.fits).ToArray();
         if (known.Length == 0) return null;

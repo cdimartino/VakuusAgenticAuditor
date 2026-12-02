@@ -9,12 +9,12 @@ internal static class RelicGuide
         internal bool Tradeoff => Rule.Kind == "tradeoff";
         internal string Text => $"{Title} + {Card.Name}: {Rule.Cue}";
     }
-    static readonly Lazy<Dictionary<string, Rule>> rules = new(() =>
+    static readonly Func<string, Dictionary<string, Rule>> rules = CatalogProfile.ByBuild(build =>
     {
         var result = new Dictionary<string, Rule>(StringComparer.Ordinal);
         foreach (var part in new[] { "a-g", "h-p", "q-z" })
         {
-            using var r = new StreamReader(CatalogProfile.Open($"26660232/relic-guide-{part}.tsv"));
+            using var r = new StreamReader(CatalogProfile.Open($"{build}/relic-guide-{part}.tsv"));
             while (r.ReadLine() is { } line)
             {
                 var f = line.Split('\t');
@@ -23,7 +23,10 @@ internal static class RelicGuide
         }
         return result;
     });
-    internal static Rule? Get(string id) => Catalog.Profile.Build == "26660232" ? rules.Value.GetValueOrDefault(id) : null;
+    // Preserve the original relic guide for players who opted into the 26660232 fallback.
+    internal static Rule? Get(string id) =>
+        Catalog.Profile is { } profile && (profile.Exact || profile.Build == "26660232")
+            ? rules(profile.Build).GetValueOrDefault(id) : null;
     internal static string Name(string id) => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(id.Replace('_', ' ').ToLowerInvariant());
     static int Evidence(Card c, string s, bool immediate)
     {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.34
+
+- Vakuu recognizes the exact public-beta v0.114.0 release (Steam build `26909018`). The main menu shows the selected catalog.
+- Coaching accounts for Twin Shot, Optimism, changed Sadness effects, and the new order of Block and Hard to Kill. The audited v0.113.1 catalog remains available.
+
 ## v0.1.33
 
 - Combat advice includes held Infection, Burn, Wither, Toxic and Beckon in its turn-end estimate. Detailed advice shows the extra damage, and the plan can spend spare energy to clear a playable Status.

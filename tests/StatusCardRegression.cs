@@ -56,7 +56,7 @@ internal static class StatusCardRegression
         var exact = Catalog.Profile;
         try
         {
-            Catalog.Profile = exact with { Build = "other", Exact = false };
+            Catalog.Profile = exact with { Exact = false };
             check(StatusCardGuide.Lookup(infection)?.Cue.Contains("may differ on this patch") == true
                 && StatusCardGuide.Hand([new(infection, false)], 0).Risk.Damage == 3
                 && StatusCardGuide.GeneratorCue(C("JEST"), deck)?.Contains("may differ on this patch") == true,
