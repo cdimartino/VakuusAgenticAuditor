@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.35
+
+- Vakuu recognizes Slay the Spire 2 public v0.111.1 (Steam build `26655341`) and shows its catalog in the main menu. The public build has no Fool, Blitz or Wuppy content. Specialized Ancient gift, Wellspring and transform-picker comparisons are deferred on public.
+- Public combat advice uses the audited hit counts for attacks such as Refract and Peck. The closest-catalog setting can now select the public catalog.
+
 ## v0.1.34
 
 - Vakuu recognizes the exact public-beta v0.114.0 release (Steam build `26909018`). The main menu shows the selected catalog.

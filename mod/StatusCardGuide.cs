@@ -14,7 +14,7 @@ internal static class StatusCardGuide
     });
     internal static Rule? Lookup(Card c)
     {
-        if (!c.IsStatus || c.ForeignModel || Catalog.Profile is not { } profile || (!profile.Exact && profile.Rules != "1131")
+        if (!c.IsStatus || c.ForeignModel || Catalog.Profile is not { } profile || (!profile.Exact && profile.Rules == "1140")
             || !rules(profile.Build).TryGetValue(c.Id, out var rule)) return null;
         return Catalog.Profile.Exact ? rule : rule with { Cue = PatchCue(rule.Cue) };
     }
@@ -47,7 +47,8 @@ internal static class StatusCardGuide
 
     internal static string? Choices(Card[] offered)
     {
-        if (offered.Length is < 3 or > 5 || offered.Select(c => c.Id).Distinct().Count() != offered.Length) return null;
+        int min = Catalog.Profile.Rules == "1111" ? 2 : 3;
+        if (offered.Length < min || offered.Length > 5 || offered.Select(c => c.Id).Distinct().Count() != offered.Length) return null;
         var effects = new List<string>();
         foreach (var card in offered)
         {
@@ -99,7 +100,7 @@ internal static class StatusCardGuide
     internal static string? GeneratorCue(Card c, Deck deck) => GeneratorCue(c, deck.Cards);
     internal static string? GeneratorCue(Card c, Card[] cards)
     {
-        if (c.ForeignModel || Catalog.Profile is not { } profile || (!profile.Exact && profile.Rules != "1131")) return null;
+        if (c.ForeignModel || Catalog.Profile is not { } profile || (!profile.Exact && profile.Rules == "1140")) return null;
         string? effect = c.Id switch
         {
             "JEST" => "Jest adds one retained Sadness after blocking.",

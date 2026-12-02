@@ -19,6 +19,15 @@ internal static class CombatGuidance
         return labels;
     }
 
+    internal static int PublicHitCount(string id, int repeat) => id switch
+    {
+        "DAGGER_SPRAY" or "TWIN_STRIKE" or "REFRACT" or "MAUL" or "THRASH" or "UPROAR" => 2,
+        "CELESTIAL_MIGHT" or "CONFLAGRATION" or "EXTERMINATE" or "GUNK_UP" or "PECK" or "SEVEN_STARS"
+            => Math.Max(1, repeat),
+        // Conditional hits and random target sequences cannot guarantee extra hits on a particular foe.
+        _ => 1
+    };
+
     internal static bool Boundary(string effect) => effect is "hand-upgrade" or "exhaust-choice" or "uncertain-draw";
 
     // Option value, never damage/block/draw. Deck payoffs are possible future

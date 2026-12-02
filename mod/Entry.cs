@@ -191,6 +191,7 @@ public static class Entry
                     c.GetType().Assembly == typeof(CardModel).Assembly)).ToArray(), p.Creature.CurrentHp, p.Creature.MaxHp, ____runState.CurrentActIndex + 1, false,
                     p.Relics.Select(x => x.Id.Entry).ToArray(), p.Character.Id.Entry);
                 static string Label(string id) => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(id.Replace('_', ' ').ToLowerInvariant());
+                bool blitz = BlitzModeRuntime.IsBlitz(____runState);
                 var path = new List<FloorResult>(); int act = 0, floor = 0;
                 foreach (var floors in ____runState.MapPointHistory)
                 {
@@ -206,15 +207,15 @@ public static class Entry
                             EventPicks: stats.EventChoices.Select(x => Label(x.Title.LocEntryKey.Split('.').Reverse().Skip(1).FirstOrDefault() ?? x.Title.LocEntryKey)).ToArray(),
                             CampPicks: stats.RestSiteChoices.ToArray(), BeltUsed: stats.PotionUsed.Select(x => Label(x.Entry)).ToArray(),
                             PickedCards: stats.CardChoices.Where(x => x.wasPicked).Select(x => x.Card?.Id?.Entry).OfType<string>().Select(Label).ToArray(),
-                            BlitzTaken: stats.BlitzMerchantChoices.Where(x => x.wasPicked).Select(x => System.Text.RegularExpressions.Regex.Replace(x.Type.ToString(), "(?<=[a-z])(?=[A-Z])", " ")).ToArray(),
-                            BlitzPassed: stats.BlitzMerchantChoices.Where(x => !x.wasPicked).Select(x => System.Text.RegularExpressions.Regex.Replace(x.Type.ToString(), "(?<=[a-z])(?=[A-Z])", " ")).ToArray()));
+                            BlitzTaken: blitz ? BlitzModeRuntime.Choices(stats, true) : null,
+                            BlitzPassed: blitz ? BlitzModeRuntime.Choices(stats, false) : null));
                     }
                 }
                 recording.Observe(____runState, p, P.RecordRun);
                 var cause = ____history.KilledByEncounter?.Entry ?? ____history.KilledByEvent?.Entry;
                 var report = RunReview.Write(deck, path.ToArray(), ____history.Win, ____history.WasAbandoned, cause == null ? null : Label(cause),
-                    ____runState.AscensionLevel, p.Gold, p.Potions.Select(x => x.Title.GetFormattedText()).ToArray(), recording.Assessment(), ____runState.GameMode == GameMode.Blitz);
-                if (p.Relics.OfType<MegaCrit.Sts2.Core.Models.Relics.Wuppy>().FirstOrDefault() is { } companion)
+                    ____runState.AscensionLevel, p.Gold, p.Potions.Select(x => x.Title.GetFormattedText()).ToArray(), recording.Assessment(), blitz);
+                if (Wuppy(p) is { } companion)
                     report += $"\nWuppy finished at {companion.CurrentHp}/{companion.MaxHp} HP. While alive, Wuppy intercepts attacks before your Block, not direct HP loss.\n";
                 ui.AttachReview(__instance, report);
             });
@@ -255,7 +256,7 @@ public static class Entry
             Power = c.Type == CardType.Power,
             VariableCost = c.EnergyCost.CostsX || c.HasStarCostX || c.BaseStarCost > 0,
             NativeShoot = Catalog.Profile.ReviewedAdapters
-                && !card.ForeignModel ? c.Tags.Contains(CardTag.Shoot) : null
+                && !card.ForeignModel ? c.Tags.Any(tag => tag.ToString() == "Shoot") : null
         };
     }
     internal static Deck DeckOf(RunState r, Player p)
@@ -502,12 +503,12 @@ public static class Entry
                 if (choices.Length > 0) { text = (blitzMode ? BlitzModeRuntime.Camp(r, p, choices) : null) ?? Camp(camp, p) ?? $"You’re at {p.Creature.CurrentHp}/{p.Creature.MaxHp} HP. Compare the available campfire actions before leaving."; anchor = Above(choices); }
             }
             if (blitzMode && r.CurrentRoom is MerchantRoom && P.Shops &&
-                NBlitzMerchantRoom.Instance is NBlitzMerchantRoom { Inventory: { IsOpen: true } } blitzRoom)
+                BlitzMerchantRuntime.Shop(p, () => DeckOf(r, p)) is { } blitzShop)
             {
-                text = BlitzMerchantRuntime.Shop(blitzRoom, p, DeckOf(r, p));
-                anchor = Above(Visible<NClickableControl>(blitzRoom.Inventory!).Where(x => x.IsEnabled));
+                text = blitzShop.Advice;
+                anchor = Above(Visible<NClickableControl>(blitzShop.Inventory).Where(x => x.IsEnabled));
             }
-            else if (r.GameMode != GameMode.Blitz && r.CurrentRoom is MerchantRoom shop && P.Shops && NMerchantRoom.Instance?.Inventory is { IsOpen: true } inventory)
+            else if (!BlitzModeRuntime.IsBlitz(r) && r.CurrentRoom is MerchantRoom shop && P.Shops && NMerchantRoom.Instance?.Inventory is { IsOpen: true } inventory)
             {
                 text = Shop(shop, r, p) ?? "Compare the enabled merchant offers before choosing.";
                 anchor = Above(Visible<NClickableControl>(inventory).Where(x => x.IsEnabled));
@@ -534,7 +535,7 @@ public static class Entry
         ui.RewardSpace = null;
         if (text != null && NMapScreen.Instance?.IsOpen != true && overlay is Control reward &&
             (reward is NRewardsScreen or NCardRewardSelectionScreen or NChooseACardSelectionScreen ||
-                r.GameMode == GameMode.Blitz && reward is (NCardGridSelectionScreen or NChooseABundleSelectionScreen)))
+                BlitzModeRuntime.IsBlitz(r) && reward is (NCardGridSelectionScreen or NChooseABundleSelectionScreen)))
         {
             ui.RewardSpace = RewardSpace(reward, p);
             anchor = new Vector2(ui.RewardSpace.Speaker.X, ui.RewardSpace.Speaker.Y);
@@ -546,7 +547,7 @@ public static class Entry
                 new(anchor?.X ?? game.GetViewportRect().Size.X / 2, anchor?.Y ?? game.GetViewportRect().Size.Y / 2), []);
             if (blitzMode && overlay == null && r.CurrentRoom is MerchantRoom)
             {
-                foreach (var slot in Visible<MegaCrit.Sts2.Core.Nodes.Screens.Shops.NBlitzMerchantSlot>(game))
+                foreach (var slot in BlitzMerchantRuntime.Slots(game))
                 {
                     var bounds = (slot.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, slot.Size)).Intersection(game.GetViewportRect());
                     if (bounds.HasArea()) area.Blocked.Add(new(bounds.Position.X, bounds.Position.Y, bounds.Size.X, bounds.Size.Y));
@@ -605,7 +606,7 @@ public static class Entry
         last = key;
         WriteBridge(r, p);
     }
-    static IEnumerable<T> Visible<T>(Node root) where T : Control
+    internal static IEnumerable<T> Visible<T>(Node root) where T : Control
     {
         foreach (var child in root.GetChildren())
         {
@@ -795,7 +796,7 @@ public static class Entry
     static string? Camp(RestSiteRoom room, Player p)
     {
         var options = room.Options.Where(x => x.IsEnabled).Select(x => x.OptionId.ToUpperInvariant()).ToArray();
-        var restore = options.Contains("RESTORE") && p.Relics.OfType<MegaCrit.Sts2.Core.Models.Relics.Wuppy>().FirstOrDefault() is { } pet
+        var restore = options.Contains("RESTORE") && Wuppy(p) is { } pet
             ? $"Restore brings Wuppy from {pet.CurrentHp} to {pet.MaxHp} HP; it does not heal you." : null;
         if (!options.Contains("HEAL") || !options.Contains("SMITH")) return restore;
         var deck = DeckOf(session!, p);
@@ -806,6 +807,25 @@ public static class Entry
         var hint = RouteCoach.Camp(route?.Path ?? [], deck.Hp, deck.MaxHp, heal, upgrade?.Title);
         return restore == null ? hint : hint + "\n" + restore;
     }
+    static bool NativeCard(CardModel card, string id) =>
+        card.GetType().Assembly == typeof(CardModel).Assembly && card.Id.Entry == id;
+
+    static readonly bool hasWuppy = typeof(RelicModel).Assembly.GetType("MegaCrit.Sts2.Core.Models.Relics.Wuppy") != null;
+    static (int CurrentHp, int MaxHp, MegaCrit.Sts2.Core.Entities.Creatures.Creature? Combat)? Wuppy(Player player) =>
+        hasWuppy ? WuppyBeta(player) : null;
+
+    // Keep optional beta symbols out of methods the public runtime JITs.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static (int CurrentHp, int MaxHp, MegaCrit.Sts2.Core.Entities.Creatures.Creature? Combat)? WuppyBeta(Player player)
+    {
+#if AUDITOR_PUBLIC_GAME_API
+        return null;
+#else
+        var relic = player.Relics.OfType<MegaCrit.Sts2.Core.Models.Relics.Wuppy>().FirstOrDefault();
+        return relic == null ? null : (relic.CurrentHp, relic.MaxHp, relic.CombatWuppy);
+#endif
+    }
+
     static bool NativeRelic(RelicModel m) => m.GetType().Assembly == typeof(RelicModel).Assembly;
     static string? VisibleRelicAdvice(IEnumerable<RelicModel> models, Deck deck)
     {
@@ -881,7 +901,7 @@ public static class Entry
             plannedActions = []; legalActions = []; expectedHpLoss = null;
             return ("Reassess manually: hidden intent or enemy damage prevention is not modeled.", null);
         }
-        var wuppy = p.Relics.OfType<MegaCrit.Sts2.Core.Models.Relics.Wuppy>().FirstOrDefault()?.CombatWuppy;
+        var wuppy = Wuppy(p)?.Combat;
         var hitsShown = enemies.SelectMany(e => e.Monster!.NextMove!.Intents.OfType<AttackIntent>()).Sum(a => Math.Max(1, a.Repeats));
         var protection = WuppyCoach.Protection(wuppy?.CurrentHp ?? 0, wuppy?.Powers.Any(v => v.Id.Entry == "WUPPYS_LOYALTY_POWER") == true, hitsShown);
         if (protection == WuppyCoach.Cover.FirstHitOnly)
@@ -903,7 +923,7 @@ public static class Entry
         var plays = new List<Play>();
         var deckCards = p.Deck.Cards.Select(Read).ToArray();
         bool canDraw = pc.DrawPile.Cards.Count + pc.DiscardPile.Cards.Count > 0 && !p.Creature.Powers.Any(power => power.Id.Entry == "NO_DRAW_POWER") && !p.Relics.Any(v => NativeRelic(v) && v.Id.Entry == "FIDDLE");
-        int heldSadness = pc.Hand.Cards.Count(c => c is MegaCrit.Sts2.Core.Models.Cards.Sadness);
+        int heldSadness = pc.Hand.Cards.Count(c => NativeCard(c, "SADNESS"));
         bool hasUnassessedCard = false;
         foreach (var c in hand)
         {
@@ -912,7 +932,8 @@ public static class Entry
             var clears = held.TryGetValue(c, out var observed) && StatusCardGuide.Lookup(card) is { } statusRule
                 ? StatusCardGuide.EndOfTurn(statusRule, observed.LiveAmount) ?? default : default;
             bool clearsDamage = clears.Damage + clears.Hp > 0;
-            if (card.ForeignModel || !card.CombatKnown && !clearsDamage) { hasUnassessedCard = true; continue; }
+            if (card.ForeignModel || !card.CombatKnown && !clearsDamage
+                || Catalog.Profile.Rules == "1111" && card.Id == "FIGHT_ME") { hasUnassessedCard = true; continue; }
             var effect = Catalog.Effect(card.Id);
             bool area = c.TargetType == TargetType.AllEnemies, single = c.TargetType == TargetType.AnyEnemy;
             var hits = Enumerable.Repeat(-1, enemies.Length).ToArray();
@@ -927,7 +948,8 @@ public static class Entry
                 if (card.CombatHas("guard")) guard = Math.Max(Value("Block"), Value("CalculatedBlock"));
                 if (single || area)
                 {
-                    repeats = card.CombatHas("multiple hits") && vars.TryGetValue("HitCount", out var count) ? Math.Max(1, (int)count.BaseValue)
+                    repeats = Catalog.Profile.Rules == "1111" ? CombatGuidance.PublicHitCount(card.Id, Value("Repeat"))
+                        : card.CombatHas("multiple hits") && vars.TryGetValue("HitCount", out var count) ? Math.Max(1, (int)count.BaseValue)
                         : Catalog.Profile.Rules == "1140" && card.Id is ("MY_SHINIES" or "MELODIC_SHOT")
                             ? Math.Max(1, Value("CalculatedHits")) : 1;
                     hits[j] = card.Attack ? Math.Max(Value("Damage"), Math.Max(Value("CalculatedDamage"), Value("OstyDamage"))) : 0;
@@ -942,11 +964,12 @@ public static class Entry
             bool pivot = profile.Boundary || genericDraw || card.CombatHas("energy")
                 || (effect != "draw-discard" && card.CombatHas("discard"))
                 || (effect != "exhaust-up-to" && card.CombatHas("exhaust"))
-                || c.Type == CardType.Power || CombatGuidance.Boundary(effect ?? "");
+                || c.Type == CardType.Power || CombatGuidance.Boundary(effect ?? "")
+                || Catalog.Profile.Rules == "1111" && card.Id is ("THRASH" or "UPROAR");
             int Base(string name) => vars.TryGetValue(name, out var v) ? Math.Max(0, (int)v.BaseValue) : 0;
             int weak = card.CombatHas("weak") ? Math.Max(Base("WeakPower"), Base("Power")) : 0;
             int vuln = card.CombatHas("vulnerable") ? Math.Max(Base("VulnerablePower"), Base("Power")) : 0;
-            bool mourning = Catalog.Profile.ReviewedAdapters && c is MegaCrit.Sts2.Core.Models.Cards.MourningBlow;
+            bool mourning = Catalog.Profile.ReviewedAdapters && NativeCard(c, "MOURNING_BLOW");
             int converts = effect == "convert-sadness" ? (Catalog.Profile.Rules == "1140" ? Base("Cards") : 1) : 0;
             int sad = effect switch { "sadness-one" => 1, "sadness-cards" => Base("Cards"), _ => mourning ? 1 : 0 };
             int amount = card.Id switch
@@ -986,7 +1009,7 @@ public static class Entry
         var key = $"{session?.CurrentActIndex}:{session?.ActFloor}:{state.RoundNumber}";
         var played = CombatManager.Instance.History.CardPlaysFinished.Where(e => e.HappenedThisTurn(state) && e.CardPlay.Card.Owner == p)
             .Select(e => e.CardPlay.Card.Type).ToArray();
-        var line = TurnCoach.Plan(plays.ToArray(), foes, pc.Energy, pc.Stars, pc.AvailableArrowCount, p.Creature.Block, p.Creature.CurrentHp,
+        var line = TurnCoach.Plan(plays.ToArray(), foes, pc.Energy, pc.Stars, RuntimeRecording.Arrows(pc), p.Creature.Block, p.Creature.CurrentHp,
             heldSadness, played.Count(t => t == CardType.Attack), played.Count(t => t == CardType.Skill),
             Power(p.Creature, "ALL_IS_WELL_POWER"), pc.Hand.Cards.Count, status.Risk);
 

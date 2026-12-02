@@ -1,5 +1,13 @@
 [
   {
+    "build": "26655341",
+    "channel": "public",
+    "version": "v0.111.1",
+    "commit": "cc1f9462",
+    "assemblyHash": 491555337,
+    "rules": "1111"
+  },
+  {
     "build": "26660232",
     "channel": "public-beta",
     "version": "v0.113.1",

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Map;
@@ -12,10 +13,35 @@ namespace Auditor;
 internal static class BlitzModeRuntime
 {
     internal static bool Active(RunState run, string status) =>
-        BlitzMode.Active(status.StartsWith("Audited", StringComparison.Ordinal) ? Catalog.Profile?.Build : null,
-            run.GameMode.ToString(), RunManager.Instance.NetService.Type.ToString(), run.Players.Count,
-            run.IsCustomGame || run.Modifiers.Count > 0)
-        && !RunManager.Instance.IsChangingRooms;
+        status.StartsWith("Audited", StringComparison.Ordinal)
+        && CatalogProfile.HasReviewedBlitz(Catalog.Profile?.Build)
+        && ActiveBeta(run);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool ActiveBeta(RunState run)
+    {
+#if AUDITOR_PUBLIC_GAME_API
+        return false;
+#else
+        return BlitzMode.Active(Catalog.Profile?.Build, run.GameMode.ToString(),
+                RunManager.Instance.NetService.Type.ToString(), run.Players.Count,
+                run.IsCustomGame || run.Modifiers.Count > 0)
+            && !RunManager.Instance.IsChangingRooms;
+#endif
+    }
+
+    internal static bool IsBlitz(RunState run) => run.GameMode.ToString() == "Blitz";
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static string[] Choices(PlayerMapPointHistoryEntry stats, bool picked)
+    {
+#if AUDITOR_PUBLIC_GAME_API
+        return [];
+#else
+        return stats.BlitzMerchantChoices.Where(x => x.wasPicked == picked)
+            .Select(x => System.Text.RegularExpressions.Regex.Replace(x.Type.ToString(), "(?<=[a-z])(?=[A-Z])", " ")).ToArray();
+#endif
+    }
 
     // Use current links, including restored saves and the actual second boss. A branched
     // or replaced map has no verified forced route. No traversal of unrevealed encounters.

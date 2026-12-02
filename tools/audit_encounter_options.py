@@ -336,6 +336,7 @@ def audit(pack, assembly, build):
                 raise ValueError(f"Duplicate inventory ID: {kind}/{identifier}")
             inventory[kind].add(identifier)
 
+    public = build == "26655341"
     output = {}
 
     def row(
@@ -365,6 +366,20 @@ def audit(pack, assembly, build):
             raise ValueError(f"Duplicate audit row: {kind}/{key}")
         if blitz_adapter_pending(build, kind, key, disposition):
             disposition, evidence = "deferred", "blitz_adapter_review_pending"
+        if (
+            public
+            and disposition == "conditional_live"
+            and (
+                kind in {"ancient_relic", "neow_modifier"}
+                or kind == "event_option"
+                and evidence == "wellspring_offer"
+                or kind == "runtime_family"
+                and key in {"SELECTION.CARD_TRANSFORM", "NEOW.MODIFIER_QUEUE"}
+            )
+        ):
+            disposition = "deferred"
+            if kind != "event_option":
+                evidence = "public_adapter_deferred"
         output[kind, key] = (availability, disposition, evidence, payload, field_names)
 
     opts = option_stems(tables["events"])
@@ -525,15 +540,32 @@ def audit(pack, assembly, build):
     for category, claims in (
         ("room", ROOM),
         ("map_point", MAP),
-        ("reward", REWARD),
-        ("mode", MODES),
+        (
+            "reward",
+            {k: v for k, v in REWARD.items() if not public or k != "UpgradeCard"},
+        ),
+        (
+            "mode",
+            {
+                "None": MODES["None"],
+                "Standard": MODES["Standard"],
+                "Daily": MODES["Daily"],
+                "Custom": ("mode_only", "deferred", "mode_not_verified"),
+            }
+            if public
+            else MODES,
+        ),
     ):
         exact(category + " enum", claims, {v for (v,) in source[category]})
         for key, claim in claims.items():
             row(category, key, *claim)
 
     camp = group(tables["rest_site_ui"], r"(OPTION_\w+)\.(\w+)", "camp")
-    exact("Rest-site actions", CAMP, camp)
+    exact(
+        "Rest-site actions",
+        CAMP.keys() - {"OPTION_RESTORE", "OPTION_EVOLVE"} if public else CAMP,
+        camp,
+    )
     for key, fields in camp.items():
         row("rest_action", key, *CAMP[key], fields, show_fields=True)
     merchant = group(
@@ -543,7 +575,10 @@ def audit(pack, assembly, build):
     )
     exact(
         "Merchant localized actions",
-        {"MERCHANT.cardRemovalService", *(f"MERCHANT.blitz.{k}" for k in BLITZ)},
+        {
+            "MERCHANT.cardRemovalService",
+            *(f"MERCHANT.blitz.{k}" for k in (() if public else BLITZ)),
+        },
         merchant,
     )
     for key, fields in merchant.items():
@@ -603,6 +638,8 @@ def audit(pack, assembly, build):
                     (owner, relic)
                     for owner, (_, ids) in EVENT_RELICS.items()
                     for relic in ids.split()
+                    if not public
+                    or owner not in {"MUSEUM_OF_TORTURE", "THERMAE_NONUPEIPE"}
                 },
             )
         for (owner, relic), methods in pools.items():
@@ -670,18 +707,20 @@ def audit(pack, assembly, build):
         "not_ranked",
         "architect_proceed",
     )
-    row(
-        "event_control",
-        "NEOW.BLITZ",
-        "mode_only",
-        "conditional_live",
-        "blitz_neow_opening",
-        scoped_keys(tables["ascension"], "BLITZ.NEOW"),
-    )
+    if not public:
+        row(
+            "event_control",
+            "NEOW.BLITZ",
+            "mode_only",
+            "conditional_live",
+            "blitz_neow_opening",
+            scoped_keys(tables["ascension"], "BLITZ.NEOW"),
+        )
 
     for key, claim in DYNAMIC.items():
-        row("runtime_family", key, *claim)
-    for key in ("BLITZ.LOCKED", "BLITZ_DISCLAIMER", "BLITZ_MP"):
+        if not public or not key.startswith(("BLITZ.", "THERMAE_NONUPEIPE.")):
+            row("runtime_family", key, *claim)
+    for key in () if public else ("BLITZ.LOCKED", "BLITZ_DISCLAIMER", "BLITZ_MP"):
         fields = scoped_keys(tables["main_menu_ui"], key)
         if not fields:
             raise ValueError(f"Absent Blitz lobby evidence: {key}")
@@ -958,7 +997,10 @@ def check_offline(build):
     }
     exact("Coverage snapshot vs event policy", policy, options)
     for key, tag in policy.items():
-        if options[key][:3] != (*EVENT_RULES[tag], tag):
+        availability, disposition = EVENT_RULES[tag]
+        if build == "26655341" and tag == "wellspring_offer":
+            disposition = "deferred"
+        if options[key][:3] != (availability, disposition, tag):
             raise ValueError(f"Coverage policy drift: {key}")
     inventory = defaultdict(set)
     with (audit_path / "inventory.tsv").open() as stream:

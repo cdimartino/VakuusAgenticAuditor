@@ -20,6 +20,28 @@ var profiles = new[] { Catalog.Profile with { Version = "v0.113.9", Build = "9" 
 Check(CatalogProfile.Select(profiles, "v0.113.10", "new", null, true)?.Build == "9" && CatalogProfile.Select(profiles, "v0.113.12", "new", null, true)?.Build == "11", "override selects numeric nearest supported rules, older patch on ties");
 Check(CatalogProfile.Select(profiles, "v0.113.10", "new", null, false) == null && CatalogProfile.Select(profiles, "v1.0.0", null, null, true) == null && CatalogProfile.Select(profiles, "unknown", null, null, true) == null, "fallback requires opt-in and a comparable major version");
 Check(CatalogProfile.Find("v0.113.1", "d09d48e5", -1414792094, true) == Catalog.Profile, "exact build wins with override enabled");
+var publicCatalog = CatalogProfile.Find("v0.111.1", "cc1f9462", 491555337);
+Check(publicCatalog is { Build: "26655341", Rules: "1111", Exact: true, ReviewedAdapters: false }
+    && !BlitzMode.Active(publicCatalog.Build, "Blitz", "Singleplayer", 1), "exact public build has its own rules with beta adapters disabled");
+Check(CatalogProfile.Find("v0.111.1", "wrong", 491555337) == null
+    && CatalogProfile.Find("v0.111.1", "cc1f9462", 0) == null, "public requires the captured commit and assembly hash");
+Check(CatalogProfile.Find("v0.112.1", null, null, true) is { Build: "26655341", Exact: false }
+    && CatalogProfile.Find("v0.113.0", null, null, true) is { Build: "26660232", Exact: false }, "three-build closest matching uses numeric distance and picks older on ties");
+Check(CombatGuidance.PublicHitCount("REFRACT", 3) == 2
+    && CombatGuidance.PublicHitCount("PECK", 4) == 4
+    && CombatGuidance.PublicHitCount("SPITE", 3) == 1, "public repeat key counts verified hits without treating a channel or conditional repeat as a hit");
+var betaCatalog = Catalog.Profile;
+Catalog.Profile = publicCatalog!;
+Check(Catalog.Get("TWIN_STRIKE", "Twin Strike", 1, false, true).Known
+    && !Catalog.Get("SADNESS", "Sadness", 0, false, false).Known, "the public profile resolves shared cards and excludes beta-only cards");
+Check(StatusCardGuide.Choices(new[] { "DISINTEGRATION", "SLOTH" }.Select(id =>
+    Catalog.Get(id, id, 0, false, false) with { IsStatus = true }).ToArray()) is { } publicChoice
+    && publicChoice.Contains("shown amount"), "public Knowledge Demon describes both penalties without freezing the variable damage");
+Check(EnemyKnowledge.Describe("26655341", "ROCKET", "TARGETING_RETICLE_MOVE", "MoveState",
+    "PRECISION_BEAM_MOVE", []).Contains("precision beam (attack)")
+    && EnemyKnowledge.Describe("26655341", "INFESTED_PRISM", "PULSATE_MOVE", null, null, [])
+        .Contains("attack + block + buff"), "public enemy cues use the captured move names and intent categories");
+Catalog.Profile = betaCatalog;
 BetaCatalogRegression.Run(Check);
 var deck = new Deck(Enumerable.Repeat(C("STRIKE_IRONCLAD"), 6).Concat(Enumerable.Repeat(C("DEFEND_IRONCLAD"), 4)).ToArray(), 70, 80, 1, false, []);
 foreach (var (who, enabler, payoff) in new[]{

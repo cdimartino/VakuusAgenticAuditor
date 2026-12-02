@@ -30,7 +30,7 @@ internal sealed record CatalogProfile(string Build, string Version, string Commi
 
     internal static CatalogProfile? Select(IEnumerable<CatalogProfile> profiles, string? version, string? commit, int? hash, bool allowClosest)
     {
-        var compatible = profiles.Where(p => p.Rules is "1131" or "1140").ToArray();
+        var compatible = profiles.Where(p => p.Rules is "1111" or "1131" or "1140").ToArray();
         var exact = compatible.SingleOrDefault(p => p.Version == version && p.Commit == commit && p.AssemblyHash == hash);
         if (exact != null || !allowClosest || !System.Version.TryParse(version?.TrimStart('v'), out var game)) return exact;
         // Compare numeric release components, not lexical strings or Steam build IDs.

@@ -19,7 +19,7 @@ internal static class BetaCatalogRegression
         check(rapid.CombatHas("shots") && StatusCardGuide.Lookup(status) != null && RelicGuide.Get("INK_BOTTLE") != null,
             "previous beta keeps Rapid Shot, Status guidance and Ink Bottle evidence");
 
-        var legacyFallback = CatalogProfile.Find("v0.111.1", null, null, true);
+        var legacyFallback = CatalogProfile.Find("v0.113.0", null, null, true);
         check(legacyFallback is { Build: "26660232", Exact: false }, "legacy fallback selects the 26660232 catalog");
         Catalog.Profile = legacyFallback!;
         var poison = Read("DEADLY_POISON");
