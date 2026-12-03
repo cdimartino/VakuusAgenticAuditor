@@ -36,9 +36,26 @@ with ZipFile("dist/WorkshopWorkspace.zip") as workspace:
         raise SystemExit(
             "Workshop change note must start with the manifest version and a bullet"
         )
-    for img in ("image.png", "previews/event.jpg", "previews/potion-rewards.jpg"):
-        if not 0 < workspace.getinfo(img).file_size < 1_000_000:
-            raise SystemExit("Workshop preview exceeds uploader limits")
+    assets = Path("workshop")
+    media = {
+        "image.png",
+        *(f"previews/{path.name}" for path in assets.glob("previews/*.jpg")),
+    }
+    expected = media | {
+        "workshop.json",
+        f"content/{name}/{name}.dll",
+        f"content/{name}/{name}.json",
+    }
+    if set(workspace.namelist()) != expected:
+        raise SystemExit(
+            "Workshop ZIP must contain the full listing media and only the release files"
+        )
+    for img in media:
+        packaged = workspace.read(img)
+        if not 0 < len(packaged) < 1_000_000:
+            raise SystemExit(f"Workshop preview exceeds uploader limits: {img}")
+        if packaged != (assets / img).read_bytes():
+            raise SystemExit(f"Workshop preview differs from the listing asset: {img}")
     for ext in ("dll", "json"):
         path = f"{name}/{name}.{ext}"
         if workspace.read(f"content/{path}") != (Path("dist") / path).read_bytes():
