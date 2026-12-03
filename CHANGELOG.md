@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.36
+
+- Found a bug, or a suggestion that looks wrong? Please report it at https://github.com/cdimartino/VakuusAgenticAuditor/issues/new and include a screenshot of the hand or choices, your game version, and the Vakuu version shown in the main menu. Player reports led directly to the Self-Help Book and Status fixes below.
+- Vakuu now coaches on the regular public branch of Slay the Spire 2 (v0.111.1, Steam build 26655341), with no beta opt-in. The main menu shows the active catalog. Blitz and Wuppy exist only on the beta, and Ancient gift, Wellspring and transform comparisons are not yet ranked on public.
+- The public-beta v0.114.0 release (Steam build 26909018) is supported too, including Twin Shot, Optimism, the changed Sadness effects and the new order of Block and Hard to Kill.
+- Combat advice counts held Infection, Burn, Wither, Toxic and Beckon in its turn-end estimate, shows the extra damage in detailed advice, and can spend spare energy to clear a playable Status.
+- Self-Help Book compares eligible cards for each option. When Vakuu recognizes an event it cannot rank, it shows the visible choices and their effects instead of calling the event unsupported.
+- On public, combat forecasts use the audited hit counts for multi-hit attacks such as Refract and Peck.
+
 ## v0.1.35
 
 - Vakuu recognizes Slay the Spire 2 public v0.111.1 (Steam build `26655341`) and shows its catalog in the main menu. The public build has no Fool, Blitz or Wuppy content. Specialized Ancient gift, Wellspring and transform-picker comparisons are deferred on public.
